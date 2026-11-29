@@ -1004,6 +1004,14 @@
         denyButtonColor: '#059669',
         footer: `
           <div class="text-center w-100">
+            <div style="display:flex; justify-content:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline-success btn-sm" onclick="window.exportSchoolBackupJson && window.exportSchoolBackupJson()" style="font-size:12px;">
+                <i class="fa-solid fa-cloud-arrow-down"></i> ទាញយក Backup (JSON)
+              </button>
+              <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.triggerImportSchoolBackupJson && window.triggerImportSchoolBackupJson()" style="font-size:12px;">
+                <i class="fa-solid fa-cloud-arrow-up"></i> នាំចូល / Restore (JSON)
+              </button>
+            </div>
             <button type="button" class="btn btn-outline-warning btn-sm" onclick="window.firebaseSync.triggerManualImport()" style="font-size:12px;">
               <i class="fa-solid fa-file-import"></i> នាំចូលទិន្នន័យដើម school_database.json ទៅកាន់ Cloud
             </button>

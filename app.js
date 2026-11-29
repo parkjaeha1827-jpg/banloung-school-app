@@ -1649,6 +1649,7 @@ function renderDashboard() {
   try { drawBarChart(currentClasses); } catch(e) { console.error("drawBarChart error:", e); }
   try { drawDonutChart(maleStudents, femaleStudents); } catch(e) { console.error("drawDonutChart error:", e); }
   try { renderDashboardClassSummaryTable(currentClasses); } catch(e) { console.error("renderDashboardClassSummaryTable error:", e); }
+  try { updateDashboardBackupStatus(); } catch(e) {}
 }
 
 // Pure HTML5 Canvas Bar Chart (No external CDN required, crisp high-DPI rendering)
@@ -14745,3 +14746,299 @@ window.addEventListener("afterprint", () => {
     restoreAdminPrint();
   }
 });
+
+/**
+ * ============================================================================
+ * BACKUP (EXPORT JSON) & RESTORE (IMPORT JSON) SYSTEM
+ * ============================================================================
+ */
+
+let pendingRestorePayload = null;
+let pendingRestoreFileName = "";
+
+function exportSchoolBackupJson() {
+  try {
+    if (!state.db && typeof normalizeSchoolDatabase === "function") {
+      state.db = normalizeSchoolDatabase(null);
+    }
+    if (!state.db) {
+      showAttendanceToast("មិនមានទិន្នន័យសម្រាប់ទាញយកបម្រុងទុកទេ!", "danger");
+      return;
+    }
+
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const dateStr = `${y}-${m}-${d}`;
+    const filename = `banloung-school-backup-${dateStr}_${hh}${mm}.json`;
+
+    // Clone clean database to avoid mutating current state
+    const cleanDb = JSON.parse(JSON.stringify(state.db));
+    const classes = cleanDb.classes || [];
+    const totalStudents = classes.reduce((sum, c) => sum + (c.students ? c.students.length : 0), 0);
+    const totalTeachers = (cleanDb.teachers || []).length;
+    const totalStaff = (cleanDb.staffList || []).length;
+
+    const backupPayload = {
+      _backupMeta: {
+        appName: "ប្រព័ន្ធគ្រប់គ្រងសាលាបឋមសិក្សា បាន្លួង",
+        appEnglishName: "Ban Loung Primary School Management System",
+        exportedAt: now.toISOString(),
+        exportDateKhmer: `ថ្ងៃទី ${toKhmerNum(d)} ខែ ${KHMER_MONTH_NAMES[now.getMonth()]} ឆ្នាំ ${toKhmerNum(y)}`,
+        filename: filename,
+        academicYear: state.activeYear || "២០២៦-២០២៧",
+        totalClasses: classes.length,
+        totalStudents: totalStudents,
+        totalTeachers: totalTeachers,
+        totalStaff: totalStaff,
+        version: "2.5"
+      },
+      ...cleanDb
+    };
+
+    const jsonStr = JSON.stringify(backupPayload, null, 2);
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+
+    setTimeout(() => {
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+    }, 500);
+
+    // Save timestamp of last backup in localStorage
+    try {
+      localStorage.setItem("banloung_last_backup_time", now.toISOString());
+      localStorage.setItem("banloung_last_backup_file", filename);
+    } catch(e) {}
+
+    showAttendanceToast(`✓ បានទាញយក Backup (JSON) ជោគជ័យ! File: ${filename}`, "success");
+    updateDashboardBackupStatus();
+  } catch (err) {
+    console.error("Export backup error:", err);
+    showAttendanceToast(`❌ បរាជ័យក្នុងការទាញយក Backup៖ ${err.message}`, "danger");
+  }
+}
+
+function triggerImportSchoolBackupJson() {
+  // If user is logged in as a normal teacher account, ask for Admin password first
+  if (window.authSystem && typeof window.authSystem.isAdmin === "function" && !window.authSystem.isAdmin()) {
+    if (typeof window.authSystem.promptAdminAccess === "function") {
+      window.authSystem.promptAdminAccess(() => {
+        const fileInput = document.getElementById("backupJsonFileInput");
+        if (fileInput) {
+          fileInput.value = "";
+          fileInput.click();
+        }
+      });
+      return;
+    }
+  }
+
+  const fileInput = document.getElementById("backupJsonFileInput");
+  if (fileInput) {
+    fileInput.value = "";
+    fileInput.click();
+  }
+}
+
+function handleSchoolBackupFileSelect(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const rawText = e.target.result;
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (jsonErr) {
+        showAttendanceToast("❌ បរាជ័យ៖ ឯកសារនេះមិនមែនជាទម្រង់ JSON ត្រឹមត្រូវទេ ឬឯកសារបានខូច!", "danger");
+        alert("កំហុស៖ ឯកសារដែលបានជ្រើសមិនមែនជាទម្រង់ JSON ត្រឹមត្រូវទេ (Corrupted or Invalid JSON)! សូមពិនិត្យឯកសារឡើងវិញ។");
+        return;
+      }
+
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        showAttendanceToast("❌ ទម្រង់ JSON មិនត្រឹមត្រូវសម្រាប់ទិន្នន័យសាលា!", "danger");
+        alert("កំហុស៖ ទម្រង់ JSON មិនត្រូវតាមរចនាសម្ព័ន្ធទិន្នន័យរបស់សាលាបឋមសិក្សា បាន្លួង ឡើយ!");
+        return;
+      }
+
+      // Check if it's a valid school database structure
+      const hasClasses = !!(parsed.classes && (Array.isArray(parsed.classes) || typeof parsed.classes === "object"));
+      const hasMetaClasses = !!(parsed._backupMeta && parsed._backupMeta.totalClasses);
+      const hasInitStructure = !!(parsed.schoolInfo || parsed.students || hasClasses);
+
+      if (!hasClasses && !hasMetaClasses && !hasInitStructure) {
+        showAttendanceToast("❌ ឯកសារនេះគ្មានទិន្នន័យថ្នាក់រៀន (classes) ឬទិន្នន័យសាលាត្រឹមត្រូវទេ!", "danger");
+        alert("កំហុស៖ ឯកសារនេះមិនមែនជា File Backup របស់ប្រព័ន្ធសាលាបឋមសិក្សា បាន្លួង ឡើយ!");
+        return;
+      }
+
+      // Normalize candidate database to test validity
+      const candidate = normalizeSchoolDatabase(JSON.parse(JSON.stringify(parsed)));
+      const classesList = candidate.classes || [];
+      const totalStudents = classesList.reduce((sum, c) => sum + (c.students ? c.students.length : 0), 0);
+
+      if (classesList.length === 0 || totalStudents === 0) {
+        showAttendanceToast("❌ ឯកសារនេះគ្មានទិន្នន័យសិស្ស ឬថ្នាក់រៀនឡើយ!", "danger");
+        alert("ការព្រមាន៖ ឯកសារនេះរកឃើញថ្នាក់រៀន ឬចំនួនសិស្សស្មើ ០ មិនអាច Restore បានឡើយ ដើម្បីការពារការបាត់បង់ទិន្នន័យ!");
+        return;
+      }
+
+      // Cache candidate payload and open confirmation modal
+      pendingRestorePayload = candidate;
+      pendingRestoreFileName = file.name;
+
+      const meta = parsed._backupMeta || {};
+      const elModal = document.getElementById("restoreConfirmModalOverlay");
+      const elFileName = document.getElementById("restoreFileName");
+      const elClasses = document.getElementById("restoreTotalClasses");
+      const elStudents = document.getElementById("restoreTotalStudents");
+      const elYear = document.getElementById("restoreAcademicYear");
+      const elTeachers = document.getElementById("restoreTotalTeachers");
+      const elExportDate = document.getElementById("restoreExportDate");
+      const elExportDateWrap = document.getElementById("restoreExportDateWrap");
+
+      if (elFileName) elFileName.textContent = file.name;
+      if (elClasses) elClasses.textContent = `${classesList.length} ថ្នាក់`;
+      if (elStudents) elStudents.textContent = `${totalStudents} នាក់`;
+      if (elYear) elYear.textContent = candidate.schoolInfo?.currentAcademicYear || state.activeYear || "២០២៦-២០២៧";
+      if (elTeachers) elTeachers.textContent = `${(candidate.teachers || []).length} នាក់ (បុគ្គលិក ${(candidate.staffList || []).length} នាក់)`;
+      
+      if (meta.exportDateKhmer || meta.exportedAt) {
+        if (elExportDateWrap) elExportDateWrap.style.display = "block";
+        if (elExportDate) elExportDate.textContent = meta.exportDateKhmer || new Date(meta.exportedAt).toLocaleString("km-KH");
+      } else {
+        if (elExportDateWrap) elExportDateWrap.style.display = "none";
+      }
+
+      if (elModal) {
+        elModal.style.display = "flex";
+      } else {
+        // Fallback to native confirm if modal element not found
+        if (confirm(`តើលោកអ្នកពិតជាចង់ Restore ទិន្នន័យពីឯកសារ ${file.name} មែនទេ?\n\nការព្រមាន៖ ទិន្នន័យបច្ចុប្បន្នទាំងអស់នឹងត្រូវជំនួសដោយទិន្នន័យពីឯកសារ Backup នេះ ហើយនឹង Sync ទៅកាន់ Firebase Realtime Database!`)) {
+          executeSchoolDataRestore();
+        }
+      }
+    } catch (readErr) {
+      console.error("Read backup file error:", readErr);
+      showAttendanceToast(`❌ បរាជ័យក្នុងការអានឯកសារ៖ ${readErr.message}`, "danger");
+    } finally {
+      event.target.value = "";
+    }
+  };
+
+  reader.onerror = function() {
+    showAttendanceToast("❌ បរាជ័យក្នុងការបើកអានឯកសារ!", "danger");
+    event.target.value = "";
+  };
+
+  reader.readAsText(file);
+}
+
+function closeRestoreConfirmModal() {
+  const elModal = document.getElementById("restoreConfirmModalOverlay");
+  if (elModal) elModal.style.display = "none";
+  pendingRestorePayload = null;
+  pendingRestoreFileName = "";
+}
+
+function executeSchoolDataRestore() {
+  if (!pendingRestorePayload) {
+    showAttendanceToast("គ្មានទិន្នន័យសម្រាប់ Restore ឡើយ!", "danger");
+    closeRestoreConfirmModal();
+    return;
+  }
+
+  const btnConfirm = document.getElementById("btnConfirmExecuteRestore");
+  if (btnConfirm) {
+    btnConfirm.disabled = true;
+    btnConfirm.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> កំពុងស្តារទិន្នន័យ...`;
+  }
+
+  try {
+    const candidate = pendingRestorePayload;
+    const fileName = pendingRestoreFileName || "backup.json";
+
+    // 1. Assign to state database
+    state.db = candidate;
+
+    // 2. Persist to Local Cache (LocalStorage) immediately (Local-First Guarantee)
+    localStorage.setItem("banloung_school_db", JSON.stringify(state.db));
+    if (state.db.schoolInfo && state.db.schoolInfo.currentAcademicYear) {
+      state.activeYear = state.db.schoolInfo.currentAcademicYear;
+      localStorage.setItem("banloung_active_year", state.activeYear);
+      const ySel = document.getElementById("yearSelector");
+      if (ySel) ySel.value = state.activeYear;
+    }
+
+    // 3. Mark last restore metadata
+    const now = new Date();
+    try {
+      localStorage.setItem("banloung_last_restore_time", now.toISOString());
+      localStorage.setItem("banloung_last_restore_file", fileName);
+    } catch(e) {}
+
+    // 4. Save via normal database pipeline
+    saveDatabase();
+
+    // 5. Re-render UI views
+    renderApp();
+
+    // 6. Synchronize with Firebase Realtime Database
+    if (window.firebaseSync && typeof window.firebaseSync.saveToCloud === "function") {
+      window.firebaseSync.saveToCloud(state.db, true);
+    }
+
+    closeRestoreConfirmModal();
+
+    showAttendanceToast(`✓ បាន Restore ទិន្នន័យពី «${fileName}» ដោយជោគជ័យ! ទិន្នន័យត្រូវបានរក្សាទុក និង Sync ទៅ Cloud រួចរាល់។`, "success");
+    updateDashboardBackupStatus();
+  } catch (err) {
+    console.error("Execute restore error:", err);
+    showAttendanceToast(`❌ បរាជ័យក្នុងការស្តារទិន្នន័យ៖ ${err.message}`, "danger");
+  } finally {
+    if (btnConfirm) {
+      btnConfirm.disabled = false;
+      btnConfirm.innerHTML = `<i class="fa-solid fa-cloud-arrow-up"></i> យល់ព្រមស្តារទិន្នន័យ (Restore Now)`;
+    }
+  }
+}
+
+function updateDashboardBackupStatus() {
+  const elDisplay = document.getElementById("dashLastBackupTimeDisplay");
+  if (!elDisplay) return;
+
+  const lastTime = localStorage.getItem("banloung_last_backup_time");
+  const lastFile = localStorage.getItem("banloung_last_backup_file");
+
+  if (lastTime) {
+    const d = new Date(lastTime);
+    const day = String(d.getDate()).padStart(2, '0');
+    const mIdx = d.getMonth();
+    const year = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const khmerDate = `ថ្ងៃទី ${toKhmerNum(day)} ខែ ${KHMER_MONTH_NAMES[mIdx]} ឆ្នាំ ${toKhmerNum(year)} ម៉ោង ${toKhmerNum(hh)}:${toKhmerNum(mm)}`;
+    elDisplay.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> Backup ចុងក្រោយ៖ <strong>${khmerDate}</strong> <span style="font-size:11px; color:#64748b;">(${escapeHtml(lastFile || "")})</span>`;
+  } else {
+    elDisplay.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #64748b;"></i> Backup ចុងក្រោយ៖ មិនទាន់មាន`;
+  }
+}
+
+// Make functions globally available
+window.exportSchoolBackupJson = exportSchoolBackupJson;
+window.triggerImportSchoolBackupJson = triggerImportSchoolBackupJson;
+window.handleSchoolBackupFileSelect = handleSchoolBackupFileSelect;
+window.closeRestoreConfirmModal = closeRestoreConfirmModal;
+window.executeSchoolDataRestore = executeSchoolDataRestore;
+window.updateDashboardBackupStatus = updateDashboardBackupStatus;

@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Main Stylesheet (with cache-buster) -->
-  <link rel="stylesheet" href="style.css?v=20261127_01">
+  <link rel="stylesheet" href="style.css?v=20261129_01">
 
   <!-- Universal Direct Inline Print Style to eliminate any possibility of scrollbars or lines during print -->
   <style id="appUniversalPrintStyle">
@@ -492,6 +492,17 @@
           <i class="fa-solid fa-arrows-rotate" id="cloudRefreshIcon"></i>
           <span>Refresh ទិន្នន័យ</span>
         </button>
+
+        <!-- Backup & Restore Buttons (ទាញយក & នាំចូល Backup JSON) -->
+        <button type="button" class="btn-topbar-backup no-print" id="btnTopbarBackup" onclick="exportSchoolBackupJson()" title="ទាញយកទិន្នន័យបម្រុងទុក (Backup JSON) សម្រាប់រក្សាទុកក្នុងកុំព្យូទ័រ ឬ Google Drive">
+          <i class="fa-solid fa-cloud-arrow-down"></i>
+          <span>Backup (JSON)</span>
+        </button>
+        <button type="button" class="btn-topbar-restore no-print" id="btnTopbarRestore" onclick="triggerImportSchoolBackupJson()" title="នាំចូល និងស្តារទិន្នន័យឡើងវិញ (Restore JSON)">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span>Restore (JSON)</span>
+        </button>
+        <input type="file" id="backupJsonFileInput" accept=".json,application/json" style="display: none;" onchange="handleSchoolBackupFileSelect(event)">
         <div class="live-datetime-badge" title="កាលបរិច្ឆេទ និងម៉ោងជាក់ស្តែងបច្ចុប្បន្ន">
           <div class="live-date-text">
             <i class="fa-solid fa-calendar-day" style="color: #2563eb;"></i>
@@ -647,6 +658,39 @@
             </button>
           </div>
           <div id="dashClassSummaryTable"></div>
+        </div>
+
+        <!-- Data Backup & Restore Station Card (ការគ្រប់គ្រងទិន្នន័យ & បម្រុងទុក) -->
+        <div class="chart-card no-print" style="margin-top: 24px; border: 1px solid #bfdbfe; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);">
+          <div class="chart-header" style="border-bottom: 1px solid #e2e8f0; padding-bottom: 12px;">
+            <div class="chart-title" style="color: #1e40af; font-size: 15px;">
+              <i class="fa-solid fa-database" style="color: #2563eb;"></i>
+              ការគ្រប់គ្រងទិន្នន័យ & បម្រុងទុក (Data Backup & Restore)
+            </div>
+            <div style="font-size: 12px; color: #64748b;">
+              <span id="dashLastBackupTimeDisplay"><i class="fa-solid fa-clock-rotate-left"></i> Backup ចុងក្រោយ៖ មិនទាន់មាន</span>
+            </div>
+          </div>
+          <div style="padding: 18px 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+              <div style="max-width: 620px;">
+                <h4 style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">
+                  រក្សាទុកឯកសារទិន្នន័យសាលារៀន (JSON Backup) ឱ្យមានសុវត្ថិភាព
+                </h4>
+                <p style="font-size: 12.5px; color: #475569; line-height: 1.6; margin: 0;">
+                  លោកគ្រូ/អ្នកគ្រូអាចចុច <strong>«ទាញយក Backup (JSON)»</strong> ដើម្បីរក្សាទុកឯកសារទិន្នន័យសាលាទាំងមូល (សិស្ស ថ្នាក់ ពិន្ទុ វត្តមាន បុគ្គលិក) ទុកក្នុង <strong>Drive D</strong> នៃកុំព្យូទ័រ ឬក្នុង <strong>Google Drive</strong>។ នៅពេលប្តូរកុំព្យូទ័រ ឬចង់ត្រឡប់ទិន្នន័យវិញ អាចចុច <strong>«នាំចូល / Restore (JSON)»</strong> បានគ្រប់ពេលវេលា។
+                </p>
+              </div>
+              <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn btn-action-save" onclick="exportSchoolBackupJson()" style="padding: 10px 20px; font-size: 13.5px; background: #15803d; border-color: #166534; box-shadow: 0 4px 12px rgba(21, 128, 61, 0.25);" title="ទាញយកទិន្នន័យសាលាទាំងអស់ជា File .json">
+                  <i class="fa-solid fa-cloud-arrow-down" style="font-size: 16px;"></i> ទាញយក Backup (JSON)
+                </button>
+                <button type="button" class="btn btn-action-amber" onclick="triggerImportSchoolBackupJson()" style="padding: 10px 20px; font-size: 13.5px; background: #ea580c; border-color: #c2410c; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.25);" title="ជ្រើសរើស File .json ដើម្បីស្តារទិន្នន័យ">
+                  <i class="fa-solid fa-cloud-arrow-up" style="font-size: 16px;"></i> នាំចូល / Restore (JSON)
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
         </div><!-- /#dashboardZoomContainer -->
       </section>
@@ -2279,6 +2323,55 @@
   </div>
 </div>
 
+<!-- ========================================================================== -->
+<!-- RESTORE CONFIRMATION & VALIDATION MODAL (បញ្ជាក់ការ Restore JSON) -->
+<!-- ========================================================================== -->
+<div class="modal-overlay" id="restoreConfirmModalOverlay" style="display: none;">
+  <div class="modal-box" style="max-width: 540px;">
+    <div class="modal-header">
+      <div class="modal-title" style="color: #ea580c; font-size: 16px;">
+        <i class="fa-solid fa-triangle-exclamation" style="color: #ea580c; margin-right: 6px;"></i>
+        បញ្ជាក់ការស្តារទិន្នន័យ (Restore JSON)
+      </div>
+      <button class="modal-close" onclick="closeRestoreConfirmModal()">&times;</button>
+    </div>
+    <div class="modal-body" style="padding: 20px;">
+      <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; font-size: 13px; color: #9a3412; line-height: 1.6;">
+        <strong><i class="fa-solid fa-triangle-exclamation"></i> ការព្រមានសំខាន់៖</strong>
+        ការស្តារទិន្នន័យ (Restore) នឹងយកទិន្នន័យពី File Backup នេះទៅជំនួសទិន្នន័យទាំងអស់ក្នុងម៉ាស៊ីន (Local Cache) និងធ្វើសមកាលកម្ម (Sync) ឡើងទៅកាន់ <strong>Firebase Realtime Database</strong> ភ្លាមៗ។
+      </div>
+
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; font-size: 13px;">
+        <div style="font-weight: 700; color: #1e293b; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-file-code" style="color: #2563eb;"></i>
+          <span>ឯកសារ៖ <code id="restoreFileName" style="color: #2563eb; font-size: 13px;">-</code></span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12.5px; color: #475569;">
+          <div><i class="fa-solid fa-school text-primary"></i> ថ្នាក់រៀន៖ <strong id="restoreTotalClasses" style="color: #0f172a;">-</strong></div>
+          <div><i class="fa-solid fa-users text-success"></i> សិស្សសរុប៖ <strong id="restoreTotalStudents" style="color: #0f172a;">-</strong></div>
+          <div><i class="fa-solid fa-calendar text-info"></i> ឆ្នាំសិក្សា៖ <strong id="restoreAcademicYear" style="color: #0f172a;">-</strong></div>
+          <div><i class="fa-solid fa-chalkboard-user text-warning"></i> គ្រូ & បុគ្គលិក៖ <strong id="restoreTotalTeachers" style="color: #0f172a;">-</strong></div>
+        </div>
+        <div id="restoreExportDateWrap" style="margin-top: 8px; font-size: 12px; color: #64748b; border-top: 1px dashed #cbd5e1; padding-top: 6px;">
+          កាលបរិច្ឆេទបង្កើត Backup៖ <span id="restoreExportDate">-</span>
+        </div>
+      </div>
+
+      <p style="font-size: 13px; color: #334155; margin: 0; font-weight: 600;">
+        តើលោកអ្នកពិតជាយល់ព្រមបន្តការស្តារទិន្នន័យនេះមែនទេ?
+      </p>
+    </div>
+    <div class="modal-footer" style="padding: 14px 20px; display: flex; justify-content: space-between; align-items: center;">
+      <button type="button" class="btn btn-secondary" onclick="closeRestoreConfirmModal()">
+        បោះបង់ (Cancel)
+      </button>
+      <button type="button" class="btn btn-warning" id="btnConfirmExecuteRestore" onclick="executeSchoolDataRestore()" style="background: #ea580c; border-color: #c2410c; color: #fff; font-weight: 600;">
+        <i class="fa-solid fa-cloud-arrow-up"></i> យល់ព្រមស្តារទិន្នន័យ (Restore Now)
+      </button>
+    </div>
+  </div>
+</div>
+
 <script src="pdf.min.js"></script>
 <script src="qrcode.min.js"></script>
 <script src="qrcode.js"></script>
@@ -2289,9 +2382,9 @@
   <!-- Firebase Realtime Database SDK & Sync Manager -->
   <script src="firebase-app-compat.js"></script>
   <script src="firebase-database-compat.js"></script>
-  <script src="firebase-sync.js?v=20261127_01"></script>
-  <script src="auth.js?v=20261127_01"></script>
-  <script src="app.js?v=20261127_01"></script>
+  <script src="firebase-sync.js?v=20261129_01"></script>
+  <script src="auth.js?v=20261129_01"></script>
+  <script src="app.js?v=20261129_01"></script>
 
 </body>
 </html>

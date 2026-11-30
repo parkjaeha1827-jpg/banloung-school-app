@@ -222,6 +222,13 @@
   let currentUser = null;
   let adminPromptCallback = null;
 
+  // Always clear any previously persisted auth session on fresh page load so opening/clicking
+  // the system link ALWAYS enters the Welcome Landing Screen (ទំព័រដើមដំបូង) first, then Login.
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch (e) {}
+
   // Find User by Password directly (Smart PIN Match)
   function findUserByPassword(pwd) {
     if (!pwd) return null;
@@ -235,19 +242,9 @@
     return AUTH_USERS.find(u => u.id === id) || null;
   }
 
-  // Get Current User
+  // Get Current User (in-memory for current active visit)
   function getCurrentUser() {
-    if (currentUser) return currentUser;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        currentUser = JSON.parse(saved);
-        return currentUser;
-      }
-    } catch (e) {
-      console.error("[Auth] Error reading storage:", e);
-    }
-    return null;
+    return currentUser;
   }
 
   // Check login state
@@ -269,14 +266,9 @@
     return user.grade || null;
   }
 
-  // Save Session
+  // Save Session (in-memory for current active visit)
   function saveSession(user) {
     currentUser = Object.assign({}, user, { isAdmin: user.role === "admin" });
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
-    } catch (e) {
-      console.error("[Auth] Save session error:", e);
-    }
   }
 
   // Clear Session
@@ -284,6 +276,7 @@
     currentUser = null;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(STORAGE_KEY);
     } catch (e) {
       console.error("[Auth] Clear session error:", e);
     }
@@ -442,6 +435,15 @@
   // Perform Logout -> Return to Welcome Landing Screen
   function logout() {
     clearSession();
+    try {
+      localStorage.setItem("banloung_active_tab", "dashboard");
+      if (window.state) {
+        window.state.activeTab = "dashboard";
+      }
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, document.title, window.location.pathname);
+      }
+    } catch (e) {}
     updateAuthUI();
     showLandingScreen();
   }
@@ -1244,42 +1246,19 @@
   function initAuth() {
     syncTeachersWithAuth();
 
-    // Check sessionStorage hooks for testing
-    try {
-      const seedLogin = sessionStorage.getItem("banloung_seed_login");
-      if (seedLogin) {
-        sessionStorage.removeItem("banloung_seed_login");
-        login(seedLogin);
-      }
-    } catch(e){}
-
-    // Auto-login from QR Code / URL parameter (e.g. ?login=1111 or ?pin=1111 or ?auth_qr=1111)
-    let urlParams = null;
-    try {
-      urlParams = new URLSearchParams(window.location.search);
-      const autoPin = urlParams.get("login") || urlParams.get("pin") || urlParams.get("auth_qr");
-      if (autoPin) {
-        const loginRes = login(autoPin);
-        if (loginRes && loginRes.success) {
-          console.log("[Auth] Logged in via QR Code / URL param:", loginRes.user.label);
-        }
-      }
-    } catch (e) {
-      console.error("[Auth] QR auto-login error:", e);
-    }
-
     const user = getCurrentUser();
     if (!user) {
       document.body.classList.add("auth-locked");
-      if (sessionStorage.getItem("banloung_force_tab_password") || (urlParams && urlParams.get("auth_tab") === "password")) {
-        sessionStorage.removeItem("banloung_force_tab_password");
-        openLoginFromLanding("password");
-      } else if (urlParams && urlParams.get("open_login") === "1") {
-        openLoginFromLanding("qr");
-      } else {
-        // Show Welcome Landing / Hero Screen first before Login Modal
-        showLandingScreen();
-      }
+      try {
+        localStorage.setItem("banloung_active_tab", "dashboard");
+        if (window.location.hash || window.location.search) {
+          if (window.history && typeof window.history.replaceState === "function") {
+            window.history.replaceState(null, document.title, window.location.pathname);
+          }
+        }
+      } catch (e) {}
+      // Always show Welcome Landing / Hero Screen first before Login Modal
+      showLandingScreen();
     } else {
       hideLandingScreen();
       hideLoginModal();
@@ -1287,10 +1266,6 @@
         try {
           window.startFirebaseCloudSync();
         } catch (e) {}
-      }
-      if (sessionStorage.getItem("banloung_auto_open_change_pwd")) {
-        sessionStorage.removeItem("banloung_auto_open_change_pwd");
-        setTimeout(() => openChangePasswordModal(), 200);
       }
     }
     updateAuthUI();

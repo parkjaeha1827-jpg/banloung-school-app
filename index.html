@@ -9,12 +9,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Moul&family=Siemreap&display=swap" rel="stylesheet">
-  
+  <link rel="preload" as="image" href="honor_bee_bg_a4.png">
+
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Main Stylesheet (with cache-buster) -->
-  <link rel="stylesheet" href="style.css?v=20261130_03">
+  <link rel="stylesheet" href="style.css?v=20261130_04">
 
   <!-- Universal Direct Inline Print Style to eliminate any possibility of scrollbars or lines during print -->
   <style id="appUniversalPrintStyle">
@@ -253,6 +254,12 @@
   </style>
 </head>
 <body class="auth-locked">
+<!-- Hidden Khmer Font & Honor Roll Pre-Warmer (prevents initial font clipping / delay on Honor Roll) -->
+<div aria-hidden="true" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;user-select:none;">
+  <span style="font-family:'Moul','Khmer OS Muol Light','Khmer OS Muol',serif;font-weight:normal;">កខគឃងចឆជឈញដឋឌឍណតថទធនបផពភមយរលវសហឡអាិីឹឺុូួើឿៀេែៃោៅំះ៉៊់៌៍៎៏័្ក្ខ្គ្ឃ្ង្ច្ឆ្ជ្ឈ្ញ្ត្ថ្ទ្ធ្ន្ប្ផ្ព្ភ្ម្យ្រ្ល្វ្ស្ហ្ឡ្អ០១២៣៤៥៦៧៨៩</span>
+  <span style="font-family:var(--font-moul-light),var(--font-moul),'Khmer OS Muol Light','Moul',serif;font-weight:normal;">សាលាបឋមសិក្សាបាន្លួងតារាងកិត្តិយសព្រៃកប្បាសមត្តេយ្យស្រីនាងចាន់ដារ៉ា</span>
+  <span style="font-family:var(--font-battambang),'Battambang','Kantumruy Pro',sans-serif;font-weight:400;">ថ្ងៃចន្ទទី៣០ខែវិច្ឆិកាឆ្នាំ២០២៦</span>
+</div>
 
 <div class="app-container" id="appContainer">
 
@@ -2535,9 +2542,9 @@
   <!-- Firebase Realtime Database SDK & Sync Manager -->
   <script src="firebase-app-compat.js"></script>
   <script src="firebase-database-compat.js"></script>
-  <script src="firebase-sync.js?v=20261130_03"></script>
-  <script src="auth.js?v=20261130_03"></script>
-  <script src="app.js?v=20261130_03"></script>
+  <script src="firebase-sync.js?v=20261130_04"></script>
+  <script src="auth.js?v=20261130_04"></script>
+  <script src="app.js?v=20261130_04"></script>
 
 </body>
 </html>

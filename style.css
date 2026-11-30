@@ -2431,12 +2431,15 @@ body {
 /* Top App Bar */
 .top-bar {
   background: #ffffff;
-  height: 68px;
+  min-height: 68px;
+  height: auto;
   border-bottom: 1px solid var(--border);
-  padding: 0 28px;
+  padding: 8px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   position: sticky;
   top: 0;
   z-index: 90;
@@ -2446,26 +2449,34 @@ body {
 .top-bar-left {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .page-heading {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--primary-dark);
   display: flex;
   align-items: center;
   gap: 8px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .year-selector-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: #f1f5f9;
-  padding: 4px 12px;
+  padding: 4px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .year-selector-wrap label {
@@ -2491,28 +2502,29 @@ body {
   gap: 10px;
 }
 
-/* Firebase Cloud Realtime Database Sync Badge */
 .top-bar-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .cloud-sync-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   background: #f8fafc;
   border: 1px solid var(--border, #cbd5e1);
   border-radius: 30px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   font-family: 'Kantumruy Pro', var(--font-battambang), sans-serif;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #334155;
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
   transition: all 0.25s ease;
 }
 
@@ -2594,18 +2606,19 @@ body {
 .btn-cloud-refresh {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   background: #ffffff;
   border: 1px solid var(--border, #cbd5e1);
   border-radius: 30px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   font-family: 'Kantumruy Pro', var(--font-battambang), sans-serif;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #2563eb;
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
   transition: all 0.25s ease;
 }
 
@@ -2655,13 +2668,14 @@ body {
   background: #ffffff;
   border: 1px solid var(--border, #cbd5e1);
   border-radius: 30px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   font-family: 'Kantumruy Pro', var(--font-battambang), sans-serif;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
   transition: all 0.25s ease;
 }
 
@@ -2713,17 +2727,18 @@ body {
 .live-datetime-badge {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   background: #f8fafc;
   border: 1px solid var(--border);
   border-radius: 30px;
-  padding: 6px 16px;
+  padding: 6px 14px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   font-family: 'Kantumruy Pro', var(--font-battambang), sans-serif;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #1e293b;
   user-select: none;
+  white-space: nowrap;
 }
 
 .live-date-text {
@@ -6573,7 +6588,6 @@ body {
   padding-bottom: 141.428%;
   overflow: hidden;
   background: #ffffff;
-  container-type: inline-size;
 }
 
 .honor-bee-bg-img {
@@ -6592,15 +6606,19 @@ body {
 .honor-bee-field {
   position: absolute;
   z-index: 3;
-  font-family: var(--font-moul), 'Khmer OS Muol Light', 'Moul', serif;
-  font-size: 12px;
-  font-size: 1.7cqw;
-  font-weight: 700;
+  font-family: var(--font-moul-light), var(--font-moul), 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif !important;
+  font-size: 13.5px;
+  font-weight: normal !important;
   color: #1e3a8a;
   outline: none;
   cursor: text;
   white-space: nowrap;
-  line-height: 1.2;
+  line-height: 1.85 !important;
+  padding: 4px 6px !important;
+  margin-top: -0.38em;
+  overflow: visible !important;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
 }
 
 .honor-bee-field:hover,
@@ -6636,15 +6654,19 @@ body {
   z-index: 3;
   top: 28.35%;
   left: 53.5%;
-  font-family: var(--font-moul), 'Khmer OS Muol Light', 'Moul', serif;
-  font-size: 14px;
-  font-size: 2.0cqw;
-  font-weight: 700;
+  font-family: var(--font-moul-light), var(--font-moul), 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif !important;
+  font-size: 15.8px;
+  font-weight: normal !important;
   color: #1d4ed8;
   outline: none;
   cursor: text;
-  line-height: 1.2;
-  padding: 0 4px;
+  white-space: nowrap;
+  line-height: 1.85 !important;
+  padding: 4px 6px !important;
+  margin-top: -0.38em;
+  overflow: visible !important;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
 }
 
 .honor-bee-month-val:hover,
@@ -6665,6 +6687,7 @@ body {
   cursor: text;
   box-sizing: border-box;
   padding: 0 4px;
+  overflow: visible !important;
 }
 
 .honor-bee-placard:hover,
@@ -6676,17 +6699,18 @@ body {
 
 .honor-bee-student-text {
   font-family: var(--font-moul-light), var(--font-moul), 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif !important;
-  font-size: 16px;
-  font-size: 2.2cqw;
+  font-size: 17.5px;
   font-weight: normal !important;
   color: #0f172a;
   text-align: center;
   letter-spacing: normal !important;
   white-space: nowrap;
-  line-height: 1.35 !important;
+  line-height: 1.9 !important;
   overflow: visible !important;
   display: inline-block;
-  padding: 2px 4px;
+  padding: 6px 8px !important;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Rank 1 (Top Center) */
@@ -6697,8 +6721,7 @@ body {
   height: 6.6%;
 }
 .placard-r1 .honor-bee-student-text {
-  font-size: 17.5px;
-  font-size: 2.4cqw;
+  font-size: 19px;
   font-weight: normal !important;
 }
 
@@ -6739,18 +6762,20 @@ body {
   position: absolute;
   z-index: 4;
   font-family: var(--font-battambang), 'Battambang', 'Kantumruy Pro', 'Khmer OS Battambang', sans-serif;
-  font-size: 11px;
-  font-size: 1.45cqw;
+  font-size: 11.5px;
   color: #0f172a;
   outline: none;
   cursor: text;
   white-space: nowrap;
   box-sizing: border-box;
-  padding: 1px 4px;
+  padding: 2px 6px !important;
   border-radius: 2px;
   text-align: center;
-  height: 20px;
-  line-height: 20px;
+  min-height: 22px;
+  height: auto !important;
+  line-height: 1.75 !important;
+  margin-top: -3px;
+  overflow: visible !important;
   letter-spacing: normal !important;
 }
 
@@ -6798,15 +6823,18 @@ body {
   left: 8.0%;
   width: 27.0%;
   text-align: center;
-  font-family: var(--font-moul), 'Khmer OS Muol Light', sans-serif;
-  font-size: 12px;
-  font-size: 1.6cqw;
-  font-weight: 700;
+  font-family: var(--font-moul-light), var(--font-moul), 'Khmer OS Muol Light', 'Moul', serif !important;
+  font-size: 12.7px;
+  font-weight: normal !important;
   color: #1e3a8a;
   outline: none;
   cursor: text;
   white-space: nowrap;
-  min-height: 20px;
+  min-height: 24px;
+  line-height: 1.85 !important;
+  padding: 3px 6px !important;
+  margin-top: -0.35em;
+  overflow: visible !important;
 }
 
 .honor-bee-director-name:hover,
@@ -6823,14 +6851,18 @@ body {
   left: 57.0%;
   width: 30.0%;
   text-align: center;
-  font-family: var(--font-moul), 'Khmer OS Muol Light', sans-serif;
-  font-size: 12px;
-  font-size: 1.6cqw;
-  font-weight: 700;
+  font-family: var(--font-moul-light), var(--font-moul), 'Khmer OS Muol Light', 'Moul', serif !important;
+  font-size: 12.7px;
+  font-weight: normal !important;
   color: #1e3a8a;
   outline: none;
   cursor: text;
   white-space: nowrap;
+  min-height: 24px;
+  line-height: 1.85 !important;
+  padding: 3px 6px !important;
+  margin-top: -0.35em;
+  overflow: visible !important;
 }
 
 .honor-bee-teacher-name:hover,
@@ -12287,6 +12319,12 @@ body.auth-modal-open {
 .admin-subpane.active,
 .student-subpane.active {
   animation: tabFadeScale 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Prevent scale-transform GPU clipping on Honor Roll Khmer Moul characters */
+#tab-honor_roll.admin-subpane.active {
+  animation: none !important;
+  transform: none !important;
 }
 
 /* --- Nav link click feedback --- */

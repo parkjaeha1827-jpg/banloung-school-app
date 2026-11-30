@@ -41,6 +41,17 @@ window._undoHistory = {
 
 // Initialize App
 function initBanLoungApp() {
+  // 0. Pre-warm Khmer Moul & Battambang web fonts and Honor Roll background image immediately
+  try {
+    if (document.fonts && typeof document.fonts.load === "function") {
+      document.fonts.load("18px 'Moul'");
+      document.fonts.load("18px 'Khmer OS Muol Light'");
+      document.fonts.load("16px 'Battambang'");
+    }
+    const preloadHonorImg = new Image();
+    preloadHonorImg.src = "honor_bee_bg_a4.png";
+  } catch (e) {}
+
   // 1. Immediately start real-time system clock (so time is always ticking)
   try { initLiveClock(); } catch(e) { console.error("initLiveClock error:", e); }
 
@@ -6794,6 +6805,18 @@ function renderHonorRoll() {
   `;
 
   container.innerHTML = html;
+
+  // Force clean glyph repaint as soon as web fonts finish loading so Khmer vowels/subscripts never clip
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      const canvasEl = container.querySelector(".honor-bee-canvas");
+      if (canvasEl) {
+        canvasEl.style.transform = "translateZ(0)";
+        void canvasEl.offsetHeight;
+        canvasEl.style.transform = "";
+      }
+    }).catch(() => {});
+  }
 }
 window.renderHonorRoll = renderHonorRoll;
 

@@ -15,11 +15,15 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Main Stylesheet (with cache-buster) -->
-  <link rel="stylesheet" href="style.css?v=20261130_05">
+  <link rel="stylesheet" href="style.css?v=20261130_06">
 
-  <!-- Universal Direct Inline Print Style to eliminate any possibility of scrollbars or lines during print -->
+  <!-- Universal Direct Inline Print Style to preserve 100% colors, hide UI chrome, and format A4 cleanly -->
   <style id="appUniversalPrintStyle">
     @media print {
+      @page {
+        size: A4;
+        margin: 6mm 8mm;
+      }
       @page monthly-score-sheet {
         size: A4 landscape !important;
         margin: 4mm 5mm !important;
@@ -38,6 +42,103 @@
       @page monthly-report-sheet {
         size: A4 portrait !important;
         margin: 5mm 6mm !important;
+      }
+      /* 1. Preserve 100% of colors, backgrounds, badges, headers, charts & Khmer typography in print */
+      html,
+      body,
+      *,
+      *::before,
+      *::after {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
+        text-rendering: geometricPrecision !important;
+        -webkit-font-smoothing: antialiased !important;
+      }
+      /* 2. Hide all non-printable UI chrome (Sidebar, Top Bar, Action Buttons, Filters, Overlays) */
+      .sidebar,
+      #appSidebar,
+      .sidebar-resizer,
+      #sidebarResizer,
+      .top-bar,
+      .header,
+      .content-header,
+      .admin-hub-bar,
+      .student-hub-bar,
+      .school-dossier-toolbar,
+      .school-sheet-tabs-bar,
+      .dashboard-controls-bar,
+      .att-day-picker-bar,
+      .filter-toolbar,
+      .library-actions-group,
+      .class-card-footer,
+      .btn-print-single-badge,
+      .btn,
+      .btn-cloud-refresh,
+      .btn-topbar-backup,
+      .btn-topbar-restore,
+      .btn-edit-date,
+      .action-col,
+      .action-btn-group,
+      .approval-drag-handle,
+      .approval-action-toolbar,
+      .approval-resize-handle,
+      #schoolSyncToastContainer,
+      .cloud-sync-badge,
+      .sync-status-badge,
+      .landing-hero-overlay,
+      #landingHeroOverlay,
+      .modal,
+      .modal-overlay,
+      .auth-modal-overlay,
+      .admin-prompt-overlay,
+      .change-pwd-overlay,
+      #authModalOverlay,
+      #loginModalOverlay,
+      .no-print {
+        display: none !important;
+      }
+      /* 3. Expand main content area to 100% full paper width & prevent mid-row/box page splits */
+      .app-container,
+      .main-wrapper,
+      .main-content,
+      .content-body {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        display: block !important;
+      }
+      tr,
+      table tr,
+      thead tr,
+      tbody tr,
+      tfoot tr,
+      .stat-card,
+      .chart-card,
+      .classroom-card,
+      .class-stat-card,
+      .class-badge-printable-sheet,
+      .roster-footer,
+      .roster-sign-grid,
+      .daily-print-signatures,
+      .monthly-reg-signatures,
+      .yearly-footer,
+      .score-footer-wrapper,
+      .score-signatures-block,
+      .sem2-footer-container,
+      .sem-extract-sig-grid,
+      .annual-footer-wrap,
+      .sb-signatures-wrap {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
+      thead {
+        display: table-header-group !important;
       }
       body[data-active-tab="monthly_report"] .monthly-report-page,
       body[data-admin-subtab="monthly_report"] .monthly-report-page,
@@ -2544,7 +2645,7 @@
   <script src="firebase-database-compat.js"></script>
   <script src="firebase-sync.js?v=20261130_04"></script>
   <script src="auth.js?v=20261130_04"></script>
-  <script src="app.js?v=20261130_04"></script>
+  <script src="app.js?v=20261130_06"></script>
 
 </body>
 </html>

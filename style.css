@@ -4319,18 +4319,23 @@ body {
    ========================================================================== */
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 8mm 10mm;
+    size: A4;
+    margin: 6mm 8mm;
   }
 
-  /* Global Scrollbar Suppression for all printouts */
+  /* 1. Global Color Preservation & Scrollbar Suppression for all printouts */
   html,
   body,
   *,
   *::before,
   *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
+    text-rendering: geometricPrecision !important;
+    -webkit-font-smoothing: antialiased !important;
   }
 
   ::-webkit-scrollbar,
@@ -4362,7 +4367,6 @@ body {
   html,
   body {
     background: #ffffff !important;
-    color: #000000 !important;
     font-size: 10.5pt;
     overflow: visible !important;
     overflow-x: visible !important;
@@ -4371,25 +4375,52 @@ body {
     max-height: none !important;
     margin: 0 !important;
     padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
+  /* 2. Hide all non-printable UI chrome (Sidebar, Top Bar, Action Buttons, Filters, Modals) */
   .sidebar,
+  #appSidebar,
+  .sidebar-resizer,
+  #sidebarResizer,
   .top-bar,
+  .header,
+  .content-header,
+  .admin-hub-bar,
+  .student-hub-bar,
+  .school-dossier-toolbar,
+  .school-sheet-tabs-bar,
+  .dashboard-controls-bar,
+  .att-day-picker-bar,
   .filter-toolbar,
+  .library-actions-group,
+  .class-card-footer,
+  .btn-print-single-badge,
   .btn,
+  .btn-cloud-refresh,
+  .btn-topbar-backup,
+  .btn-topbar-restore,
+  .btn-edit-date,
   .action-col,
+  .action-btn-group,
   .no-print,
   .modal,
   .modal-overlay,
   .auth-modal-overlay,
   .admin-prompt-overlay,
   .change-pwd-overlay,
-  #authModalOverlay {
+  #authModalOverlay,
+  #loginModalOverlay,
+  .landing-hero-overlay,
+  #landingHeroOverlay {
     display: none !important;
   }
 
+  /* 3. Expand main content area to 100% paper width */
   .app-container,
   .main-wrapper,
+  .main-content,
   .content-body,
   .tab-pane,
   .student-subpane,
@@ -4401,6 +4432,8 @@ body {
   #yearlyAttendanceWrap,
   .attendance-grid-card,
   #scoresContentWrap {
+    width: 100% !important;
+    max-width: 100% !important;
     padding: 0 !important;
     margin: 0 !important;
     background: transparent !important;
@@ -4413,6 +4446,36 @@ body {
     max-height: none !important;
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
+  }
+
+  /* Prevent table rows, headers, signatures, and cards from splitting mid-page */
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr,
+  table tr,
+  thead tr,
+  tbody tr,
+  tfoot tr,
+  .stat-card,
+  .chart-card,
+  .classroom-card,
+  .class-stat-card,
+  .class-badge-printable-sheet,
+  .roster-footer,
+  .roster-sign-grid,
+  .daily-print-signatures,
+  .monthly-reg-signatures,
+  .yearly-footer,
+  .score-footer-wrapper,
+  .score-signatures-block,
+  .sem2-footer-container,
+  .sem-extract-sig-grid,
+  .annual-footer-wrap,
+  .sb-signatures-wrap {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
   /* ==========================================================================
@@ -4485,7 +4548,7 @@ body {
     width: 100% !important;
   }
 
-  /* Daily Attendance Print Styling */
+  /* Daily Attendance Print Styling (Full Color Badges & Headers) */
   .daily-print-header {
     display: block !important;
     margin-bottom: 8px !important;
@@ -4504,23 +4567,30 @@ body {
   .att-status-btn.present,
   .att-status-btn.excused,
   .att-status-btn.unexcused {
-    border: none !important;
-    background: transparent !important;
     box-shadow: none !important;
     font-weight: 700 !important;
     font-size: 11px !important;
-    padding: 0 !important;
+    padding: 2px 10px !important;
+    border-radius: 4px !important;
     margin: 0 auto !important;
     display: inline-block !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .att-status-btn.present {
-    color: #009900 !important;
+    background-color: #dcfce7 !important;
+    color: #166534 !important;
+    border: 1px solid #22c55e !important;
   }
   .att-status-btn.excused {
-    color: #d97706 !important;
+    background-color: #fef3c7 !important;
+    color: #92400e !important;
+    border: 1px solid #f59e0b !important;
   }
   .att-status-btn.unexcused {
-    color: #dc2626 !important;
+    background-color: #fee2e2 !important;
+    color: #991b1b !important;
+    border: 1px solid #ef4444 !important;
   }
   .att-reason-input,
   .data-table input.form-control {
@@ -4542,7 +4612,9 @@ body {
     text-align: center !important;
   }
   .data-table th {
-    background: #f1f5f9 !important;
+    background-color: #e0f2fe !important;
+    color: #1e3a8a !important;
+    font-weight: 700 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -4573,6 +4645,8 @@ body {
   .roster-main-title h2,
   .sign-role {
     font-family: var(--font-moul-light) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .roster-footer,
@@ -4592,7 +4666,8 @@ body {
   }
 
   .official-table tr {
-    page-break-inside: avoid;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
     page-break-after: auto;
   }
 
@@ -4614,9 +4689,31 @@ body {
   }
 
   .official-table th {
-    background: #f1f5f9 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    background-color: #e0f2fe !important;
+    color: #1e3a8a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .official-table th.sub-th {
+    background-color: #f0fdf4 !important;
+    color: #166534 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .gender-badge.female {
+    background-color: #fce7f3 !important;
+    color: #be185d !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .gender-badge.male {
+    background-color: #e0f2fe !important;
+    color: #0369a1 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .btn-edit-date {
@@ -5073,12 +5170,57 @@ body {
 
 /* Print Settings for Yearly Attendance */
 @media print {
-  #tab-attendance_yearly .yearly-a4-page {
+  #tab-attendance_yearly .yearly-a4-page,
+  #subpane-attendance_yearly .yearly-a4-page,
+  .yearly-a4-page {
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 auto !important;
     width: 100% !important;
     max-width: 100% !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .official-yearly-table th.th-green {
+    background-color: #a2d2b5 !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .official-yearly-table th.th-peach,
+  .official-yearly-table td.td-peach {
+    background-color: #fbc4ab !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .official-yearly-table td.td-blue {
+    background-color: #99ccff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .official-yearly-table td.td-yellow {
+    background-color: #fef08a !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .yearly-title,
+  .yearly-teacher-name {
+    color: #15803d !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .yearly-kingdom,
+  .yearly-motto,
+  .yearly-admin-line,
+  .yearly-dates-block,
+  .yearly-sign-approval,
+  .yearly-sign-role {
+    color: #000080 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
 
@@ -10377,7 +10519,9 @@ body {
 
   body[data-active-tab="staff_info"] .staff-info-excel-table {
     width: 100% !important;
-    font-size: 8.5pt !important;
+    max-width: 100% !important;
+    font-size: 6pt !important;
+    table-layout: auto !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -10385,14 +10529,18 @@ body {
   body[data-active-tab="staff_info"] .staff-title-cell {
     background-color: #17365d !important;
     color: #ffffff !important;
-    font-size: 12pt !important;
+    font-size: 11pt !important;
+    padding: 5px 4px !important;
   }
 
   body[data-active-tab="staff_info"] .staff-header-row-1 th,
   body[data-active-tab="staff_info"] .staff-header-row-2 th {
     background-color: #2f5597 !important;
     color: #ffffff !important;
-    font-size: 8.5pt !important;
+    font-size: 6pt !important;
+    padding: 2px 1px !important;
+    min-width: 0 !important;
+    width: auto !important;
   }
 
   body[data-active-tab="staff_info"] .staff-row-even td {
@@ -10405,8 +10553,17 @@ body {
 
   body[data-active-tab="staff_info"] .staff-info-excel-table td,
   body[data-active-tab="staff_info"] .staff-info-excel-table th {
-    border: 1px solid #7f9db9 !important;
-    padding: 3px 2px !important;
+    min-width: 0 !important;
+    width: auto !important;
+    font-size: 6pt !important;
+    border: 0.75pt solid #7f9db9 !important;
+    padding: 2px 1px !important;
+  }
+  body[data-active-tab="staff_info"] .staff-cell-phone {
+    font-size: 6pt !important;
+  }
+  body[data-active-tab="staff_info"] .staff-cell-left {
+    padding-left: 2px !important;
   }
 }
 
@@ -11770,12 +11927,15 @@ body.auth-modal-open {
 }
 
 @media print {
-  body[data-active-tab="classes"] .filter-toolbar,
-  body[data-active-tab="classes"] .classes-stats-banner,
-  body[data-active-tab="classes"] .classes-grid {
+  body[data-active-tab="classes"] .filter-toolbar {
     display: none !important;
   }
-  body[data-active-tab="classes"] .classes-print-container {
+  body[data-active-tab="classes"]:has(#classesPrintContainer:not(:empty)) .classes-stats-banner,
+  body[data-active-tab="classes"]:has(#classesPrintContainer:not(:empty)) .classes-stats-grid,
+  body[data-active-tab="classes"]:has(#classesPrintContainer:not(:empty)) .classes-grid {
+    display: none !important;
+  }
+  body[data-active-tab="classes"] .classes-print-container:not(:empty) {
     display: block !important;
   }
 }
@@ -12891,7 +13051,25 @@ body.auth-modal-open {
 }
 
 @media print {
+  html,
+  body,
+  body.auth-locked {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    overflow: visible !important;
+  }
   .landing-hero-overlay {
     display: none !important;
+  }
+  .data-table {
+    background-color: #ffffff !important;
+  }
+  .data-table tbody tr td {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .data-table tbody tr:nth-child(even) td {
+    background-color: #f8fafc !important;
   }
 }

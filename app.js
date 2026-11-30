@@ -1234,6 +1234,17 @@ function switchAdminSubTab(subTabId, ensureExpanded = true) {
   // 6. Set body attributes and scoped classes for print and CSS
   document.body.setAttribute("data-active-tab", subTabId);
   document.body.classList.remove(
+    "tab-dashboard-active",
+    "tab-students_management-active",
+    "tab-students-active",
+    "tab-attendance_daily-active",
+    "tab-attendance_monthly-active",
+    "tab-attendance_yearly-active",
+    "tab-classes-active",
+    "tab-teachers-active",
+    "tab-library-active",
+    "tab-school_monthly_report-active",
+    "tab-staff_info-active",
     "tab-scores-active",
     "tab-honor_roll-active",
     "tab-monthly_ranks-active",
@@ -1404,7 +1415,29 @@ function switchTab(tabId) {
 
   // Set body class and data-active-tab for scoped CSS and Print orientation
   document.body.setAttribute("data-active-tab", tabId);
-  document.body.classList.remove("tab-honor_roll-active", "tab-monthly_ranks-active", "tab-semester_ranks-active", "tab-semester_scores-active", "tab-semester_extract-active", "tab-annual_ranks-active", "tab-study_book-active", "tab-trainee-active");
+  document.body.classList.remove(
+    "tab-dashboard-active",
+    "tab-students_management-active",
+    "tab-students-active",
+    "tab-attendance_daily-active",
+    "tab-attendance_monthly-active",
+    "tab-attendance_yearly-active",
+    "tab-classes-active",
+    "tab-teachers-active",
+    "tab-library-active",
+    "tab-school_monthly_report-active",
+    "tab-staff_info-active",
+    "tab-scores-active",
+    "tab-honor_roll-active",
+    "tab-monthly_ranks-active",
+    "tab-semester_ranks-active",
+    "tab-semester_scores-active",
+    "tab-semester_extract-active",
+    "tab-annual_ranks-active",
+    "tab-study_book-active",
+    "tab-trainee-active",
+    "tab-monthly_report-active"
+  );
   document.body.classList.add(`tab-${tabId}-active`);
 
   // Enforce correct print orientation style per tab

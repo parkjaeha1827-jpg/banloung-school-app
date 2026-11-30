@@ -29,6 +29,8 @@ const state = {
   activeSemesterExtractSem: "1"
 };
 window.state = state;
+var _firebaseCloudSyncInitialized = false;
+window._firebaseCloudSyncInitialized = false;
 
 // Global Undo History System (សម្រាប់ត្រឡប់ទិន្នន័យមកវិញ)
 window._undoHistory = {
@@ -468,8 +470,20 @@ function loadDatabase() {
     }
   }
 
-  // Connect and sync with Firebase Realtime Database
+  // Connect and sync with Firebase Realtime Database ONLY if user is logged in (saves bandwidth on Welcome/Landing screen)
+  startFirebaseCloudSync();
+}
+
+function startFirebaseCloudSync() {
+  if (_firebaseCloudSyncInitialized) return;
+  if (window.authSystem && typeof window.authSystem.isLoggedIn === "function" && !window.authSystem.isLoggedIn()) {
+    console.log("[FirebaseSync] Deferred Cloud Sync on Welcome/Landing screen before Login (0 MB downloaded).");
+    return;
+  }
+
   if (window.firebaseSync && typeof window.firebaseSync.initSync === "function") {
+    _firebaseCloudSyncInitialized = true;
+    window._firebaseCloudSyncInitialized = true;
     window.firebaseSync.initSync({
       onInitialData: (cloudData) => {
         // Local-First: If local has pending offline edits, do NOT let cloud overwrite them!
@@ -530,6 +544,7 @@ function loadDatabase() {
     });
   }
 }
+window.startFirebaseCloudSync = startFirebaseCloudSync;
 
 function saveDatabase() {
   if (!state.db) return;

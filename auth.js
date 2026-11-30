@@ -324,10 +324,20 @@
 
     // Success: Save user & update application
     saveSession(matchedUser);
+    hideLandingScreen();
     if (!skipHideModal) {
       hideLoginModal();
     }
     updateAuthUI();
+
+    // Start Firebase Cloud Sync now that user is authenticated
+    if (typeof window.startFirebaseCloudSync === "function") {
+      try {
+        window.startFirebaseCloudSync();
+      } catch (e) {
+        console.error("[Auth] startFirebaseCloudSync error:", e);
+      }
+    }
 
     // Align application active class with teacher's class
     if (window.state) {
@@ -349,20 +359,107 @@
     return { success: true, user: matchedUser };
   }
 
-  // Perform Logout
+  // Convert number to Khmer numerals for Landing Screen
+  function toKhmerDigits(num) {
+    const khDigits = ["០", "១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩"];
+    return String(num).replace(/[0-9]/g, d => khDigits[parseInt(d, 10)]);
+  }
+
+  // Update Landing Screen statistics from Local Cache (Zero Firebase download)
+  function updateLandingScreenStats() {
+    try {
+      const db = (window.state && window.state.db) || window.INITIAL_SCHOOL_DATA;
+      if (!db) return;
+
+      const activeYear = (window.state && window.state.activeYear) || (db.schoolInfo && db.schoolInfo.currentAcademicYear) || "២០២៦-២០២៧";
+      const classes = Array.isArray(db.classes)
+        ? db.classes.filter(c => c.academicYear === activeYear)
+        : [];
+      const activeClasses = classes.length > 0 ? classes : (Array.isArray(db.classes) ? db.classes : []);
+      const totalStudents = activeClasses.reduce((sum, c) => sum + (Array.isArray(c.students) ? c.students.length : 0), 0);
+      const totalStaff = Array.isArray(db.staffList) && db.staffList.length > 0
+        ? db.staffList.length
+        : (Array.isArray(db.teachers) ? db.teachers.length : 9);
+
+      const elYear = document.getElementById("landingHeaderYear");
+      const elClasses = document.getElementById("landingStatClasses");
+      const elStudents = document.getElementById("landingStatStudents");
+      const elStaff = document.getElementById("landingStatStaff");
+
+      if (elYear) elYear.textContent = activeYear;
+      if (elClasses && activeClasses.length > 0) elClasses.textContent = `${toKhmerDigits(activeClasses.length)} ថ្នាក់`;
+      if (elStudents && totalStudents > 0) elStudents.textContent = `${toKhmerDigits(totalStudents)} នាក់`;
+      if (elStaff && totalStaff > 0) elStaff.textContent = `${toKhmerDigits(totalStaff)} នាក់`;
+    } catch (e) {
+      console.warn("[Auth] updateLandingScreenStats error:", e);
+    }
+  }
+
+  // Show Welcome Landing / Hero Screen
+  function showLandingScreen() {
+    stopCameraScanner();
+    const loginOverlay = document.getElementById("authModalOverlay");
+    if (loginOverlay) loginOverlay.style.display = "none";
+
+    const landingOverlay = document.getElementById("landingHeroOverlay");
+    if (landingOverlay) {
+      landingOverlay.style.display = "flex";
+    }
+    document.body.classList.remove("auth-modal-open");
+    document.body.classList.add("auth-locked");
+    updateLandingScreenStats();
+  }
+
+  // Hide Welcome Landing / Hero Screen
+  function hideLandingScreen() {
+    const landingOverlay = document.getElementById("landingHeroOverlay");
+    if (landingOverlay) {
+      landingOverlay.style.display = "none";
+    }
+  }
+
+  // Open existing Login Modal from Landing Screen
+  function openLoginFromLanding(defaultTab) {
+    hideLandingScreen();
+    showLoginModal();
+    if (defaultTab === "password") {
+      switchAuthTab("password");
+    } else if (defaultTab === "qr") {
+      switchAuthTab("qr");
+    }
+  }
+
+  // Close Login Modal or go back to Landing Screen
+  function closeOrBackFromLogin() {
+    if (isLoggedIn()) {
+      hideLoginModal();
+      hideLandingScreen();
+    } else {
+      showLandingScreen();
+    }
+  }
+
+  // Perform Logout -> Return to Welcome Landing Screen
   function logout() {
     clearSession();
     updateAuthUI();
-    showLoginModal();
+    showLandingScreen();
   }
 
   // Show Login Modal
   function showLoginModal() {
+    hideLandingScreen();
     const overlay = document.getElementById("authModalOverlay");
     if (!overlay) return;
     overlay.style.display = "flex";
     document.body.classList.add("auth-modal-open");
     document.body.classList.add("auth-locked");
+
+    // Update back button label depending on whether user is already logged in
+    const backBtnSpan = overlay.querySelector(".btn-auth-back-landing span");
+    if (backBtnSpan) {
+      backBtnSpan.textContent = isLoggedIn() ? "ត្រឡប់ទៅផ្ទាំងកម្មវិធី" : "ទំព័រស្វាគមន៍";
+    }
 
     syncTeachersWithAuth();
     switchAuthTab("qr");
@@ -385,7 +482,9 @@
     if (!overlay) return;
     overlay.style.display = "none";
     document.body.classList.remove("auth-modal-open");
-    document.body.classList.remove("auth-locked");
+    if (isLoggedIn()) {
+      document.body.classList.remove("auth-locked");
+    }
   }
 
   // Toggle Password Visibility
@@ -1172,15 +1271,23 @@
     const user = getCurrentUser();
     if (!user) {
       document.body.classList.add("auth-locked");
-      showLoginModal();
       if (sessionStorage.getItem("banloung_force_tab_password") || (urlParams && urlParams.get("auth_tab") === "password")) {
         sessionStorage.removeItem("banloung_force_tab_password");
-        switchAuthTab("password");
+        openLoginFromLanding("password");
+      } else if (urlParams && urlParams.get("open_login") === "1") {
+        openLoginFromLanding("qr");
       } else {
-        switchAuthTab("qr");
+        // Show Welcome Landing / Hero Screen first before Login Modal
+        showLandingScreen();
       }
     } else {
+      hideLandingScreen();
       hideLoginModal();
+      if (typeof window.startFirebaseCloudSync === "function") {
+        try {
+          window.startFirebaseCloudSync();
+        } catch (e) {}
+      }
       if (sessionStorage.getItem("banloung_auto_open_change_pwd")) {
         sessionStorage.removeItem("banloung_auto_open_change_pwd");
         setTimeout(() => openChangePasswordModal(), 200);
@@ -1202,6 +1309,11 @@
     promptAdminAccess: promptAdminAccess,
     closeAdminPromptModal: closeAdminPromptModal,
     confirmAdminPrompt: confirmAdminPrompt,
+    showLandingScreen: showLandingScreen,
+    hideLandingScreen: hideLandingScreen,
+    openLoginFromLanding: openLoginFromLanding,
+    closeOrBackFromLogin: closeOrBackFromLogin,
+    updateLandingScreenStats: updateLandingScreenStats,
     showLoginModal: showLoginModal,
     hideLoginModal: hideLoginModal,
     updateAuthUI: updateAuthUI,

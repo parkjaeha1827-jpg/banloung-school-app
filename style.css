@@ -6607,7 +6607,7 @@ body {
   position: absolute;
   z-index: 3;
   font-family: var(--font-moul-light), var(--font-moul), 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif !important;
-  font-size: 13.5px;
+  font-size: 15.2px;
   font-weight: normal !important;
   color: #1e3a8a;
   outline: none;
@@ -6629,22 +6629,22 @@ body {
 }
 
 .field-district {
-  top: 11.6%;
-  left: 38.0%;
+  top: 11.20%;
+  left: 37.8%;
 }
 
 .field-cluster {
-  top: 14.05%;
-  left: 12.0%;
+  top: 13.52%;
+  left: 11.8%;
 }
 
 .field-school {
-  top: 16.35%;
-  left: 21.0%;
+  top: 15.92%;
+  left: 20.6%;
 }
 
 .field-grade {
-  top: 18.55%;
+  top: 18.28%;
   left: 11.2%;
 }
 
@@ -6652,10 +6652,10 @@ body {
 .honor-bee-month-val {
   position: absolute;
   z-index: 3;
-  top: 28.35%;
-  left: 53.5%;
+  top: 27.85%;
+  left: 53.6%;
   font-family: var(--font-moul-light), var(--font-moul), 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif !important;
-  font-size: 15.8px;
+  font-size: 19.5px;
   font-weight: normal !important;
   color: #1d4ed8;
   outline: none;

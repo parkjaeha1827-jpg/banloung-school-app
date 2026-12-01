@@ -11,8 +11,25 @@ from __future__ import annotations
 import calendar
 import html
 import logging
+import os
+import re
+import shutil
+import sys
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
+
+if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+from dotenv import load_dotenv
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatType, ParseMode
@@ -1888,7 +1905,73 @@ def build_application(config: BotConfig) -> tuple[Application, SchoolTelegramBot
     return app, controller
 
 
+def ensure_env_file_ready() -> bool:
+    """
+    Create .env from .env.example automatically if missing, and guide beginners
+    interactively in PowerShell if TELEGRAM_BOT_TOKEN is still blank.
+    """
+    env_path = BASE_DIR / ".env"
+    example_path = BASE_DIR / ".env.example"
+
+    if not env_path.exists() and example_path.exists():
+        shutil.copyfile(example_path, env_path)
+        load_dotenv(dotenv_path=env_path, override=True)
+        print(f"Created {env_path} from .env.example cleanly.")
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if token and token != "your_telegram_bot_token_here":
+        return True
+
+    if not (sys.stdin and sys.stdin.isatty()):
+        print("\n[!] មិនទាន់មាន TELEGRAM_BOT_TOKEN ក្នុង File .env ទេ!")
+        print(f"សូមបើក File៖ {env_path}")
+        print("ហើយបំពេញ TELEGRAM_BOT_TOKEN=... រួច Run ម្តងទៀត។\n")
+        return False
+
+    print("\n============================================================")
+    print("  រៀបចំដំបូងសម្រាប់ Telegram Bot សាលាបឋមសិក្សា បាន្លួង")
+    print("============================================================")
+    print(f"File កំណត់សម្ងាត់៖ {env_path}")
+    entered_token = input("១) សូមបិទភ្ជាប់ TELEGRAM_BOT_TOKEN (ពី @BotFather): ").strip()
+    if not entered_token:
+        print("មិនទាន់មាន Token ទេ។ សូមបំពេញក្នុង .env រួចសាកល្បងម្តងទៀត។")
+        return False
+
+    entered_admin = input(
+        "២) សូមបញ្ចូល ADMIN_USER_IDS (លេខ ID នាយក/អ្នកគ្រប់គ្រង បើមិនទាន់ដឹងចុច Enter រំលងសិន): "
+    ).strip()
+
+    content = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
+    if "TELEGRAM_BOT_TOKEN=" in content:
+        content = re.sub(
+            r"^TELEGRAM_BOT_TOKEN=.*$",
+            f"TELEGRAM_BOT_TOKEN={entered_token}",
+            content,
+            flags=re.MULTILINE,
+        )
+    else:
+        content += f"\nTELEGRAM_BOT_TOKEN={entered_token}\n"
+
+    if entered_admin:
+        if "ADMIN_USER_IDS=" in content:
+            content = re.sub(
+                r"^ADMIN_USER_IDS=.*$",
+                f"ADMIN_USER_IDS={entered_admin}",
+                content,
+                flags=re.MULTILINE,
+            )
+        else:
+            content += f"ADMIN_USER_IDS={entered_admin}\n"
+
+    env_path.write_text(content, encoding="utf-8")
+    load_dotenv(dotenv_path=env_path, override=True)
+    print("✓ បានរក្សាទុកចូល .env រួចរាល់! កំពុងបើក Bot...\n")
+    return True
+
+
 def main() -> None:
+    if not ensure_env_file_ready():
+        sys.exit(1)
     config = BotConfig.from_env(require_token=True)
     app, _ = build_application(config)
     logger.info(

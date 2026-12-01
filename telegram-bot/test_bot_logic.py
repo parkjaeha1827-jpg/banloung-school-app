@@ -438,12 +438,56 @@ async def test_bot_flows_mocked() -> None:
         assert store.is_admin_notify_enabled() is False
 
 
+def test_env_wizard_non_tty() -> None:
+    """Verify ensure_env_file_ready creates .env from .env.example cleanly without crashing in non-TTY."""
+    import contextlib
+    import io
+    import os
+    import shutil
+    from types import SimpleNamespace
+    import bot as bot_module
+
+    real_example = bot_module.BASE_DIR / ".env.example"
+    assert real_example.exists(), ".env.example must exist"
+
+    old_base_dir = bot_module.BASE_DIR
+    old_stdin = sys.stdin
+    old_env = os.environ.copy()
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            shutil.copyfile(real_example, tmp_path / ".env.example")
+            bot_module.BASE_DIR = tmp_path
+            os.environ.pop("TELEGRAM_BOT_TOKEN", None)
+            sys.stdin = SimpleNamespace(isatty=lambda: False)
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                ready_missing = bot_module.ensure_env_file_ready()
+
+            created_env = tmp_path / ".env"
+            assert created_env.exists(), ".env should be auto-created from .env.example"
+            env_text = created_env.read_text(encoding="utf-8")
+            assert "TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here" in env_text
+            assert "ALLOW_UNMAPPED_USERS=true" in env_text
+            assert ready_missing is False
+
+            os.environ["TELEGRAM_BOT_TOKEN"] = "123456:TESTTOKEN"
+            assert bot_module.ensure_env_file_ready() is True
+    finally:
+        bot_module.BASE_DIR = old_base_dir
+        sys.stdin = old_stdin
+        os.environ.clear()
+        os.environ.update(old_env)
+
+
 def main() -> None:
     test_khmer_numbers_and_score_validation()
     test_teacher_class_map_and_permissions()
     test_firebase_sparse_records_and_non_destructive_patches()
     test_state_store_persistence()
     test_constants_match_webapp()
+    test_env_wizard_non_tty()
     asyncio.run(test_bot_flows_mocked())
     print("[PASS] All offline unit, callback length, and end-to-end mocked bot tests passed!")
 

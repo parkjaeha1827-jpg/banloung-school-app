@@ -1,0 +1,24 @@
+# Environment & Secret Files (NEVER commit to GitHub)
+.env
+.env.*
+!.env.example
+telegram-bot/.env
+telegram-bot/.env.*
+!telegram-bot/.env.example
+telegram-bot/bot_state.json
+
+# Python Bytecode & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local Logs & Temporary Test Outputs
+*.log
+*.tmp
+chrome_test_profile*/
+test_*.html
+test_*.png
+test_print_*.pdf

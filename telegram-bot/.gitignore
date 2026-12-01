@@ -1,0 +1,10 @@
+# Protect secrets and runtime state inside telegram-bot/
+.env
+.env.*
+!.env.example
+bot_state.json
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.log

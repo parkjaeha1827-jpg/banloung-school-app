@@ -191,6 +191,24 @@ class SchoolTelegramBot:
                 reply_markup=reply_markup,
             )
 
+    async def _send_unmapped_waiting_notice(self, update: Update, user_id: int) -> None:
+        if update.callback_query:
+            try:
+                await update.callback_query.answer("⏳ គណនីកំពុងរង់ចាំការកំណត់សិទ្ធិ!", show_alert=False)
+            except Exception:
+                pass
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🆔 មើល User ID របស់ខ្ញុំ", callback_data="menu:myid")]
+        ])
+        msg = (
+            "⏳ <b>គណនីរបស់អ្នកកំពុងរង់ចាំការកំណត់សិទ្ធិ (មិនទាន់ភ្ជាប់ថ្នាក់រៀន)</b>\n\n"
+            f"🆔 <b>Telegram User ID របស់អ្នកគឺ៖</b> <code>{user_id}</code>\n\n"
+            "📌 ដើម្បីការពារទិន្នន័យតាមគោលការណ៍ «ថ្នាក់ណាមើល និងធ្វើបានតែថ្នាក់ហ្នឹង» "
+            "សូមផ្ញើលេខ ID ខាងលើទៅកាន់ <b>អ្នកគ្រប់គ្រងសាលា (Admin)</b> ដើម្បីបញ្ចូលក្នុងឯកសារ <code>.env</code> "
+            "(ដូចជា <code>TEACHER_G1_IDS</code>..<code>TEACHER_G6_IDS</code>, <code>TEACHER_KINDERGARTEN_IDS</code> ឬ <code>ADMIN_IDS</code>) រួចចាប់ផ្ដើម Bot ឡើងវិញ។"
+        )
+        await self.safe_reply(update, msg, reply_markup=kb)
+
     async def _guard_private_and_access(
         self, update: Update, require_teacher_or_admin: bool = True
     ) -> Optional[List[ClassMeta]]:
@@ -219,6 +237,11 @@ class SchoolTelegramBot:
         if not require_teacher_or_admin:
             return []
 
+        mapped_tokens = self.config.get_mapped_classes_for_user(user.id)
+        if mapped_tokens is not None and len(mapped_tokens) == 0 and not self.config.is_admin(user.id):
+            await self._send_unmapped_waiting_notice(update, user.id)
+            return None
+
         try:
             allowed = await self.get_allowed_classes_for_user(user.id)
         except Exception as e:
@@ -230,16 +253,7 @@ class SchoolTelegramBot:
             return None
 
         if not allowed and not self.config.is_admin(user.id):
-            kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("🆔 មើល User ID របស់ខ្ញុំ", callback_data="menu:myid")]
-            ])
-            msg = (
-                "🚫 <b>គណនី Telegram នេះមិនទាន់ត្រូវបានភ្ជាប់ (Map) ជាមួយថ្នាក់រៀនណាមួយនៅឡើយទេ!</b>\n\n"
-                f"🆔 Telegram User ID របស់អ្នកគឺ៖ <code>{user.id}</code>\n\n"
-                "📌 សូមផ្ញើលេខ ID ខាងលើទៅកាន់ <b>អ្នកគ្រប់គ្រងសាលា (Admin)</b> ដើម្បីដាក់ចូលក្នុងឯកសារ <code>.env</code> "
-                "(<code>TEACHER_CLASS_MAP</code> ឬ <code>ADMIN_USER_IDS</code>)។"
-            )
-            await self.safe_reply(update, msg, reply_markup=kb)
+            await self._send_unmapped_waiting_notice(update, user.id)
             return None
 
         return allowed
@@ -254,16 +268,27 @@ class SchoolTelegramBot:
             return
         is_adm = self.config.is_admin(user.id)
         mapped = self.config.teacher_class_map.get(user.id, [])
-        role_text = "🛡️ អ្នកគ្រប់គ្រង (Admin)" if is_adm else (
-            f"👨‍🏫 គ្រូបន្ទុកថ្នាក់ ({', '.join(mapped)})" if mapped else (
-                "🔓 អ្នកប្រើទូទៅ (អាចជ្រើសថ្នាក់តាមប៊ូតុង)" if self.config.allow_unmapped_users else "⏳ មិនទាន់ភ្ជាប់ថ្នាក់"
+        if is_adm:
+            role_text = "🛡️ អ្នកគ្រប់គ្រង (Admin — មើលគ្រប់ថ្នាក់)"
+            hint_line = ""
+        elif mapped:
+            role_text = f"👨‍🏫 គ្រូបន្ទុកថ្នាក់ ({', '.join(mapped)}) — ចាក់សោតែថ្នាក់ខ្លួនឯង"
+            hint_line = ""
+        elif self.config.allow_unmapped_users:
+            role_text = "🔓 អ្នកប្រើទូទៅ (ALLOW_UNMAPPED_USERS=true)"
+            hint_line = ""
+        else:
+            role_text = "⏳ កំពុងរង់ចាំការកំណត់សិទ្ធិ (មិនទាន់ភ្ជាប់ថ្នាក់)"
+            hint_line = (
+                "\n\n📌 សូមផ្ញើលេខ <b>User ID</b> ខាងលើទៅអ្នកគ្រប់គ្រង ដើម្បីដាក់ក្នុង <code>.env</code> "
+                "(ឧ. <code>TEACHER_G1_IDS</code>..<code>TEACHER_G6_IDS</code> ឬ <code>ADMIN_IDS</code>)។"
             )
-        )
         text = (
             "🆔 <b>ព័ត៌មាន Telegram User ID របស់អ្នក</b>\n\n"
             f"• ឈ្មោះ៖ <b>{esc(user.full_name)}</b>\n"
             f"• User ID៖ <code>{user.id}</code>\n"
             f"• ស្ថានភាព៖ {esc(role_text)}"
+            f"{hint_line}"
         )
         await self.safe_reply(update, text, prefer_edit=False)
 
@@ -342,12 +367,35 @@ class SchoolTelegramBot:
         t_today = today_kh()
         if is_adm:
             role_line = f"🛡️ តួនាទី៖ <b>អ្នកគ្រប់គ្រង (Admin)</b> — គ្រប់ថ្នាក់ ({len(allowed)} ថ្នាក់)"
+            rows: List[List[InlineKeyboardButton]] = [
+                [
+                    InlineKeyboardButton("📝 ចុះវត្តមាន", callback_data="att:entry"),
+                    InlineKeyboardButton("📊 បញ្ចូលពិន្ទុ", callback_data="scr:entry"),
+                ],
+                [InlineKeyboardButton("🛡️ ផ្ទាំងអ្នកគ្រប់គ្រង (Admin)", callback_data="adm:menu")],
+            ]
         elif len(allowed) == 1:
             c = allowed[0]
-            role_line = f"👨‍🏫 ថ្នាក់បន្ទុក៖ <b>{esc(c.grade)}</b> (គ្រូ៖ {esc(c.teacher)})"
+            role_line = (
+                f"👨‍🏫 ថ្នាក់បន្ទុក៖ <b>{esc(c.grade)}</b> (គ្រូ៖ {esc(c.teacher)})\n"
+                f"🔒 សិទ្ធិប្រើប្រាស់៖ <i>ចាក់សោឱ្យមើល និងធ្វើបានតែ <b>{esc(c.grade)}</b> ប៉ុណ្ណោះ</i>"
+            )
+            rows = [
+                [InlineKeyboardButton(f"📝 ចុះវត្តមាន ({c.grade})", callback_data="att:entry")],
+                [InlineKeyboardButton(f"📊 បញ្ចូលពិន្ទុ ({c.grade})", callback_data="scr:entry")],
+            ]
         else:
             grades_str = ", ".join(c.grade for c in allowed)
-            role_line = f"👨‍🏫 ថ្នាក់ដែលអាចប្រើ៖ <b>{esc(grades_str)}</b>"
+            role_line = (
+                f"👨‍🏫 ថ្នាក់ដែលអាចប្រើ៖ <b>{esc(grades_str)}</b>\n"
+                "🔒 សិទ្ធិប្រើប្រាស់៖ <i>ចាក់សោឱ្យមើល និងធ្វើបានតែថ្នាក់ដែលបានកំណត់ប៉ុណ្ណោះ</i>"
+            )
+            rows = [
+                [
+                    InlineKeyboardButton("📝 ចុះវត្តមាន", callback_data="att:entry"),
+                    InlineKeyboardButton("📊 បញ្ចូលពិន្ទុ", callback_data="scr:entry"),
+                ]
+            ]
 
         text = (
             "🏫 <b>ប្រព័ន្ធគ្រប់គ្រងសាលាបឋមសិក្សា បាន្លួង</b>\n"
@@ -357,14 +405,6 @@ class SchoolTelegramBot:
             "សូមជ្រើសរើសមុខងារខាងក្រោម៖"
         )
 
-        rows: List[List[InlineKeyboardButton]] = [
-            [
-                InlineKeyboardButton("📝 ចុះវត្តមាន", callback_data="att:entry"),
-                InlineKeyboardButton("📊 បញ្ចូលពិន្ទុ", callback_data="scr:entry"),
-            ]
-        ]
-        if is_adm:
-            rows.append([InlineKeyboardButton("🛡️ ផ្ទាំងអ្នកគ្រប់គ្រង (Admin)", callback_data="adm:menu")])
         rows.append([
             InlineKeyboardButton("🔄 ធ្វើបច្ចុប្បន្នភាពទិន្នន័យ", callback_data="menu:refresh"),
             InlineKeyboardButton("🆔 User ID", callback_data="menu:myid"),
@@ -1280,6 +1320,9 @@ class SchoolTelegramBot:
             return
 
         if data == "menu:refresh":
+            allowed_check = await self._guard_private_and_access(update)
+            if allowed_check is None:
+                return
             self.firebase.invalidate_cache()
             await query.answer("🔄 បានសម្អាត Cache និងទាញទិន្នន័យថ្មីរួចរាល់!")
             await self.show_main_menu(update)
@@ -1748,7 +1791,7 @@ class SchoolTelegramBot:
                         "👨‍🏫 <b>បញ្ជី Map User ID ជាមួយថ្នាក់៖</b>",
                     ]
                     if not self.config.teacher_class_map:
-                        lines.append("<i>មិនទាន់មាន TEACHER_CLASS_MAP ក្នុង .env ទេ។</i>")
+                        lines.append("<i>មិនទាន់បាន Map User ID គ្រូតាមថ្នាក់ក្នុង .env ទេ។</i>")
                     else:
                         for uid, toks in self.config.teacher_class_map.items():
                             labels = [cls_by_token.get(t, t) for t in toks]
@@ -1938,7 +1981,7 @@ def ensure_env_file_ready() -> bool:
         return False
 
     entered_admin = input(
-        "២) សូមបញ្ចូល ADMIN_USER_IDS (លេខ ID នាយក/អ្នកគ្រប់គ្រង បើមិនទាន់ដឹងចុច Enter រំលងសិន): "
+        "២) សូមបញ្ចូល ADMIN_IDS (លេខ ID នាយក/អ្នកគ្រប់គ្រង បើមិនទាន់ដឹងចុច Enter រំលងសិន): "
     ).strip()
 
     content = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
@@ -1953,7 +1996,14 @@ def ensure_env_file_ready() -> bool:
         content += f"\nTELEGRAM_BOT_TOKEN={entered_token}\n"
 
     if entered_admin:
-        if "ADMIN_USER_IDS=" in content:
+        if "ADMIN_IDS=" in content:
+            content = re.sub(
+                r"^ADMIN_IDS=.*$",
+                f"ADMIN_IDS={entered_admin}",
+                content,
+                flags=re.MULTILINE,
+            )
+        elif "ADMIN_USER_IDS=" in content:
             content = re.sub(
                 r"^ADMIN_USER_IDS=.*$",
                 f"ADMIN_USER_IDS={entered_admin}",
@@ -1961,7 +2011,7 @@ def ensure_env_file_ready() -> bool:
                 flags=re.MULTILINE,
             )
         else:
-            content += f"ADMIN_USER_IDS={entered_admin}\n"
+            content += f"ADMIN_IDS={entered_admin}\n"
 
     env_path.write_text(content, encoding="utf-8")
     load_dotenv(dotenv_path=env_path, override=True)

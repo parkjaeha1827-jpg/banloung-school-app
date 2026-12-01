@@ -249,6 +249,17 @@ def normalize_class_token(token: str) -> str:
     return t
 
 
+TEACHER_CLASS_ENV_KEYS: List[Tuple[str, Tuple[str, ...]]] = [
+    ("CLS_មត្តេយ្យ១", ("TEACHER_KINDERGARTEN_IDS", "TEACHER_K_IDS", "TEACHER_G0_IDS", "TEACHER_PRESCHOOL_IDS")),
+    ("CLS_G1", ("TEACHER_G1_IDS", "TEACHER_GRADE1_IDS", "TEACHER_1_IDS")),
+    ("CLS_G2", ("TEACHER_G2_IDS", "TEACHER_GRADE2_IDS", "TEACHER_2_IDS")),
+    ("CLS_G3", ("TEACHER_G3_IDS", "TEACHER_GRADE3_IDS", "TEACHER_3_IDS")),
+    ("CLS_G4", ("TEACHER_G4_IDS", "TEACHER_GRADE4_IDS", "TEACHER_4_IDS")),
+    ("CLS_G5", ("TEACHER_G5_IDS", "TEACHER_GRADE5_IDS", "TEACHER_5_IDS")),
+    ("CLS_G6", ("TEACHER_G6_IDS", "TEACHER_GRADE6_IDS", "TEACHER_6_IDS")),
+]
+
+
 def parse_bool_env(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None or raw.strip() == "":
@@ -256,12 +267,12 @@ def parse_bool_env(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on", "y"}
 
 
-def parse_int_list_env(name: str) -> List[int]:
-    raw = os.getenv(name, "").strip()
-    if not raw:
+def parse_int_list_text(raw: str) -> List[int]:
+    text = (raw or "").strip()
+    if not text:
         return []
     result: List[int] = []
-    for part in re.split(r"[,;\s]+", raw):
+    for part in re.split(r"[,;\s]+", text):
         part = part.strip()
         if not part:
             continue
@@ -270,6 +281,44 @@ def parse_int_list_env(name: str) -> List[int]:
             if uid not in result:
                 result.append(uid)
     return result
+
+
+def parse_int_list_env(name: str) -> List[int]:
+    return parse_int_list_text(os.getenv(name, ""))
+
+
+def parse_admin_ids_from_env() -> List[int]:
+    """Read both ADMIN_IDS (preferred) and ADMIN_USER_IDS (legacy) and merge cleanly."""
+    merged: List[int] = []
+    for key in ("ADMIN_IDS", "ADMIN_USER_IDS"):
+        for uid in parse_int_list_env(key):
+            if uid not in merged:
+                merged.append(uid)
+    return merged
+
+
+def parse_per_class_teacher_env() -> Dict[int, List[str]]:
+    """Read per-class env vars such as TEACHER_KINDERGARTEN_IDS, TEACHER_G1_IDS..TEACHER_G6_IDS."""
+    mapping: Dict[int, List[str]] = {}
+    for cls_id, env_names in TEACHER_CLASS_ENV_KEYS:
+        for env_name in env_names:
+            for uid in parse_int_list_env(env_name):
+                existing = mapping.setdefault(uid, [])
+                if cls_id not in existing:
+                    existing.append(cls_id)
+    return mapping
+
+
+def build_teacher_class_map(raw_map: Optional[str] = None) -> Dict[int, List[str]]:
+    """Combine per-class env variables (TEACHER_G1_IDS, ...) with TEACHER_CLASS_MAP."""
+    combined = parse_per_class_teacher_env()
+    extra = parse_teacher_class_map(raw_map)
+    for uid, tokens in extra.items():
+        existing = combined.setdefault(uid, [])
+        for tok in tokens:
+            if tok and tok not in existing:
+                existing.append(tok)
+    return combined
 
 
 def parse_teacher_class_map(raw: Optional[str] = None) -> Dict[int, List[str]]:
@@ -349,8 +398,8 @@ class BotConfig:
         fb_secret = os.getenv("FIREBASE_DATABASE_SECRET", "").strip()
         g_creds = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
         year = os.getenv("KHMER_ACADEMIC_YEAR", "២០២៦-២០២៧").strip()
-        admins = parse_int_list_env("ADMIN_USER_IDS")
-        tmap = parse_teacher_class_map()
+        admins = parse_admin_ids_from_env()
+        tmap = build_teacher_class_map()
         allow_unmapped = parse_bool_env("ALLOW_UNMAPPED_USERS", False)
         private_only = parse_bool_env("RESTRICT_PRIVATE_CHAT_ONLY", True)
         notify_default = parse_bool_env("ADMIN_NOTIFY_ON_SAVE", True)

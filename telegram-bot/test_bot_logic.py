@@ -103,6 +103,55 @@ def test_teacher_class_map_and_permissions() -> None:
     assert cfg_open.is_admin(555) is False
 
 
+def _extract_callback_data(markup) -> list[str]:
+    if not markup:
+        return []
+    out = []
+    for row in markup.inline_keyboard:
+        for btn in row:
+            if btn.callback_data:
+                out.append(btn.callback_data)
+    return out
+
+
+def test_per_class_env_vars_and_admin_ids() -> None:
+    import os
+
+    old_env = os.environ.copy()
+    try:
+        for k in list(os.environ.keys()):
+            if k.startswith(("TEACHER_", "ADMIN_", "ALLOW_UNMAPPED")):
+                os.environ.pop(k, None)
+
+        os.environ["ADMIN_IDS"] = "9001, 9002"
+        os.environ["ADMIN_USER_IDS"] = "9002,9003"
+        os.environ["TEACHER_KINDERGARTEN_IDS"] = "100"
+        os.environ["TEACHER_G1_IDS"] = "101, 102"
+        os.environ["TEACHER_G2_IDS"] = "102"
+        os.environ["TEACHER_G3_IDS"] = "103"
+        os.environ["TEACHER_G4_IDS"] = "104"
+        os.environ["TEACHER_G5_IDS"] = "105"
+        os.environ["TEACHER_G6_IDS"] = "106"
+        os.environ["TEACHER_CLASS_MAP"] = "107:CLS_G1"
+
+        cfg = BotConfig.from_env(require_token=False)
+        assert cfg.allow_unmapped_users is False
+        assert cfg.admin_user_ids == [9001, 9002, 9003]
+        assert cfg.is_admin(9001) and cfg.is_admin(9003) and not cfg.is_admin(101)
+        assert cfg.get_mapped_classes_for_user(100) == ["CLS_មត្តេយ្យ១"]
+        assert cfg.get_mapped_classes_for_user(101) == ["CLS_G1"]
+        assert cfg.get_mapped_classes_for_user(102) == ["CLS_G1", "CLS_G2"]
+        assert cfg.get_mapped_classes_for_user(103) == ["CLS_G3"]
+        assert cfg.get_mapped_classes_for_user(104) == ["CLS_G4"]
+        assert cfg.get_mapped_classes_for_user(105) == ["CLS_G5"]
+        assert cfg.get_mapped_classes_for_user(106) == ["CLS_G6"]
+        assert cfg.get_mapped_classes_for_user(107) == ["CLS_G1"]
+        assert cfg.get_mapped_classes_for_user(888888) == []
+    finally:
+        os.environ.clear()
+        os.environ.update(old_env)
+
+
 def test_firebase_sparse_records_and_non_destructive_patches() -> None:
     # 1. Sparse list from Firebase
     raw_list = [None, {"status": "P", "reason": ""}, {"status": "L", "reason": "ឈឺ"}]
@@ -404,13 +453,44 @@ async def test_bot_flows_mocked() -> None:
                 get_bot=lambda: ctx.bot,
             )
 
-        # 1. Unauthorized user blocked cleanly
+        # 1. Unauthorized/unmapped user blocked cleanly, sees User ID and waiting notice
         sent_messages.clear()
         await bot.cmd_start(make_update(555, text="/start"), ctx)
-        assert "មិនទាន់ត្រូវបានភ្ជាប់" in sent_messages[-1][0]
+        unmapped_msg, unmapped_kb = sent_messages[-1]
+        assert "555" in unmapped_msg
+        assert "រង់ចាំការកំណត់សិទ្ធិ" in unmapped_msg
+        assert "att:entry" not in _extract_callback_data(unmapped_kb)
 
-        # 2. Mapped teacher attendance flow
+        # 2. Mapped single-class teacher (102 -> CLS_G1) on /start sees ONLY their class, zero class-picker buttons
+        sent_messages.clear()
+        await bot.cmd_start(make_update(102, text="/start"), ctx)
+        home_msg, home_kb = sent_messages[-1]
+        home_cbs = _extract_callback_data(home_kb)
+        assert "ថ្នាក់ទី១" in home_msg
+        assert "att:entry" in home_cbs and "scr:entry" in home_cbs
+        assert "adm:menu" not in home_cbs
+        assert not any(cb.startswith(("att:c:", "scr:c:")) for cb in home_cbs)
+
+        # 2b. Attendance flow auto-selects CLS_G1 (no class picker, no switch-class button)
+        sent_messages.clear()
         await bot.on_callback(make_update(102, cb_data="att:entry"), ctx)
+        att_menu_msg, att_menu_kb = sent_messages[-1]
+        att_cbs = _extract_callback_data(att_menu_kb)
+        assert "ថ្នាក់ទី១" in att_menu_msg
+        assert any(cb.startswith("att:d:1:") for cb in att_cbs)
+        assert "att:entry" not in att_cbs
+
+        # Cross-class tampering blocked strictly (cannot access or edit class index 0)
+        patches_before = list(fb.patches)
+        await bot.on_callback(make_update(102, cb_data="att:c:0"), ctx)
+        await bot.on_callback(make_update(102, cb_data="att:d:0:2026-12-01"), ctx)
+        await bot.on_callback(make_update(102, cb_data="att:t:0:2026-12-01:1:0"), ctx)
+        await bot.on_callback(make_update(102, cb_data="att:save:0:2026-12-01"), ctx)
+        await bot.on_callback(make_update(102, cb_data="scr:c:0"), ctx)
+        await bot.on_callback(make_update(102, cb_data="adm:menu"), ctx)
+        assert fb.patches == patches_before
+
+        # Valid attendance save inside mapped class CLS_G1
         await bot.on_callback(make_update(102, cb_data="att:d:1:2026-12-01"), ctx)
         await bot.on_callback(make_update(102, cb_data="att:t:1:2026-12-01:2:0"), ctx)
         await bot.on_callback(make_update(102, cb_data="att:save:1:2026-12-01"), ctx)
@@ -418,9 +498,12 @@ async def test_bot_flows_mocked() -> None:
         assert ("att_commit", 1, "2026-12-01") in fb.patches
         assert any("[NOTIFY:999]" in msg for msg, _ in sent_messages)
 
-        # 3. Mapped teacher score entry flow with invalid input rejection + valid save
+        # 3. Mapped teacher score entry flow auto-selects CLS_G1 + invalid input rejection + valid save
         sent_messages.clear()
         await bot.on_callback(make_update(102, cb_data="scr:entry"), ctx)
+        scr_menu_msg, scr_menu_kb = sent_messages[-1]
+        assert "ថ្នាក់ទី១" in scr_menu_msg
+        assert "scr:entry" not in _extract_callback_data(scr_menu_kb)
         await bot.on_callback(make_update(102, cb_data="scr:pm:m:0"), ctx)
         await bot.on_callback(make_update(102, cb_data="scr:sub:0"), ctx)
         await bot.on_text_message(make_update(102, text="15"), ctx)  # invalid > 10
@@ -430,7 +513,11 @@ async def test_bot_flows_mocked() -> None:
         await bot.on_callback(make_update(102, cb_data="scr:done"), ctx)
         assert any("[NOTIFY:999]" in msg for msg, _ in sent_messages)
 
-        # 4. Admin toggle notification + status views
+        # 4. Admin can still view ALL classes and monitor via adm:*
+        sent_messages.clear()
+        await bot.on_callback(make_update(999, cb_data="att:entry"), ctx)
+        adm_att_cbs = _extract_callback_data(sent_messages[-1][1])
+        assert "att:c:0" in adm_att_cbs and "att:c:1" in adm_att_cbs
         await bot.on_callback(make_update(999, cb_data="adm:menu"), ctx)
         await bot.on_callback(make_update(999, cb_data="adm:att:2026-12-01"), ctx)
         await bot.on_callback(make_update(999, cb_data="adm:scr_v:m:0"), ctx)
@@ -469,7 +556,9 @@ def test_env_wizard_non_tty() -> None:
             assert created_env.exists(), ".env should be auto-created from .env.example"
             env_text = created_env.read_text(encoding="utf-8")
             assert "TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here" in env_text
-            assert "ALLOW_UNMAPPED_USERS=true" in env_text
+            assert "ADMIN_IDS=" in env_text
+            assert "TEACHER_G1_IDS=" in env_text
+            assert "ALLOW_UNMAPPED_USERS=false" in env_text
             assert ready_missing is False
 
             os.environ["TELEGRAM_BOT_TOKEN"] = "123456:TESTTOKEN"
@@ -484,6 +573,7 @@ def test_env_wizard_non_tty() -> None:
 def main() -> None:
     test_khmer_numbers_and_score_validation()
     test_teacher_class_map_and_permissions()
+    test_per_class_env_vars_and_admin_ids()
     test_firebase_sparse_records_and_non_destructive_patches()
     test_state_store_persistence()
     test_constants_match_webapp()

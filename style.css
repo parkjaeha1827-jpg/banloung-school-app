@@ -5465,6 +5465,12 @@ body {
   background-color: #e0f2fe;
 }
 
+.score-td-val:focus {
+  background-color: #dbeafe;
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
 .score-td-total {
   width: 34px;
   font-weight: 700;
@@ -13071,5 +13077,9 @@ body.auth-modal-open {
   }
   .data-table tbody tr:nth-child(even) td {
     background-color: #f8fafc !important;
+  }
+  .score-td-val:focus {
+    outline: none !important;
+    background-color: transparent !important;
   }
 }

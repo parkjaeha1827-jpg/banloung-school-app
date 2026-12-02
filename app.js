@@ -5528,11 +5528,12 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
     const lName = s.lastName || (s.fullName ? s.fullName.trim().split(/\s+/)[0] : "");
     const fName = s.firstName || (s.fullName ? s.fullName.trim().split(/\s+/).slice(1).join(" ") : "");
     const gender = s.gender === "ស្រី" ? "ស្រី" : "ប្រុស";
+    const gridRow = item.displayNum ? (item.displayNum - 1) : idx;
 
     let skillCells = "";
-    SCORE_SKILLS.forEach(sk => {
+    SCORE_SKILLS.forEach((sk, colIdx) => {
       const v = item.rec[sk.key] !== undefined ? item.rec[sk.key] : 0;
-      skillCells += `<td class="score-td-val" contenteditable="true" data-stunum="${s.num}" data-skill="${sk.key}" onblur="onScoreCellEdit(this, ${s.num}, '${sk.key}')" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" title="ចុចដើម្បីកែប្រែពិន្ទុ">${v}</td>`;
+      skillCells += `<td class="score-td-val" contenteditable="true" inputmode="decimal" data-stunum="${s.num}" data-skill="${sk.key}" data-score-row="${gridRow}" data-score-col="${colIdx}" onmousedown="onScoreCellMouseDown(this)" onfocus="onScoreCellFocus(this)" onblur="onScoreCellEdit(this, ${s.num}, '${sk.key}')" onkeydown="handleMonthlyScoreKeyDown(event, this)" title="ចុចដើម្បីកែប្រែពិន្ទុ (ប្រើ ↑↓←→ ឬ Enter ដើម្បីរំកិល)">${v}</td>`;
     });
 
     return `
@@ -5802,7 +5803,156 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
   container.innerHTML = finalHtml;
   initMovableApproval('movableApprovalBlock', 'default');
   initMovableApproval('movableTeacherBlockScore', 'scoreTeacher');
+
+  if (window._pendingScoreFocusTarget) {
+    const pending = window._pendingScoreFocusTarget;
+    window._pendingScoreFocusTarget = null;
+    focusAndSelectScoreCell(pending.row, pending.col);
+  }
 }
+
+window._pendingScoreFocusTarget = null;
+
+function selectScoreCellText(el) {
+  if (!el) return;
+  if (typeof el.select === "function") {
+    try { el.select(); } catch (e) {}
+    return;
+  }
+  if (typeof window.getSelection !== "function" || typeof document.createRange !== "function") return;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  } catch (e) {}
+}
+
+function focusAndSelectScoreCell(rowIdx, colIdx) {
+  const container = document.getElementById("scoresContentWrap");
+  if (!container) return null;
+  const target = container.querySelector(`.score-td-val[data-score-row="${rowIdx}"][data-score-col="${colIdx}"]`);
+  if (!target) return null;
+  try {
+    target.focus({ preventScroll: false });
+  } catch (e) {
+    target.focus();
+  }
+  try {
+    target.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+  } catch (e) {}
+  selectScoreCellText(target);
+  return target;
+}
+
+function onScoreCellMouseDown(el) {
+  if (!el) return;
+  const r = parseInt(el.dataset.scoreRow, 10);
+  const c = parseInt(el.dataset.scoreCol, 10);
+  if (!isNaN(r) && !isNaN(c)) {
+    window._pendingScoreFocusTarget = { row: r, col: c, fromMouse: true };
+  }
+}
+
+function onScoreCellFocus(el) {
+  if (!el) return;
+  el.dataset.origScore = (el.innerText || "").trim();
+  const r = parseInt(el.dataset.scoreRow, 10);
+  const c = parseInt(el.dataset.scoreCol, 10);
+  const isFromMouse = window._pendingScoreFocusTarget
+    && window._pendingScoreFocusTarget.fromMouse
+    && window._pendingScoreFocusTarget.row === r
+    && window._pendingScoreFocusTarget.col === c;
+  if (isFromMouse) {
+    window._pendingScoreFocusTarget = null;
+    setTimeout(() => {
+      if (document.activeElement === el) selectScoreCellText(el);
+    }, 0);
+  } else {
+    selectScoreCellText(el);
+  }
+}
+
+function handleMonthlyScoreKeyDown(e, el) {
+  if (!e || !el) return;
+  const key = e.key;
+
+  if (key === "Escape") {
+    e.preventDefault();
+    if (el.dataset.origScore !== undefined) {
+      el.innerText = el.dataset.origScore;
+    }
+    selectScoreCellText(el);
+    return;
+  }
+
+  const navKeys = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Enter"];
+  if (!navKeys.includes(key)) return;
+
+  e.preventDefault();
+
+  const container = document.getElementById("scoresContentWrap");
+  if (!container) return;
+
+  const curRow = parseInt(el.dataset.scoreRow, 10);
+  const curCol = parseInt(el.dataset.scoreCol, 10);
+  if (isNaN(curRow) || isNaN(curCol)) return;
+
+  const allCells = container.querySelectorAll(".score-td-val[data-score-row][data-score-col]");
+  let maxRow = curRow;
+  let maxCol = Math.max(0, (typeof SCORE_SKILLS !== "undefined" ? SCORE_SKILLS.length - 1 : 15));
+  allCells.forEach(cell => {
+    const r = parseInt(cell.dataset.scoreRow, 10);
+    const c = parseInt(cell.dataset.scoreCol, 10);
+    if (!isNaN(r) && r > maxRow) maxRow = r;
+    if (!isNaN(c) && c > maxCol) maxCol = c;
+  });
+
+  let nextRow = curRow;
+  let nextCol = curCol;
+
+  if (key === "ArrowDown") {
+    nextRow = Math.min(maxRow, curRow + 1);
+  } else if (key === "ArrowUp") {
+    nextRow = Math.max(0, curRow - 1);
+  } else if (key === "ArrowRight") {
+    nextCol = Math.min(maxCol, curCol + 1);
+  } else if (key === "ArrowLeft") {
+    nextCol = Math.max(0, curCol - 1);
+  } else if (key === "Enter") {
+    // Move to next student row (↓); if at bottom of column, advance smoothly to top of next subject (→)
+    if (curRow < maxRow) {
+      nextRow = curRow + 1;
+    } else if (curCol < maxCol) {
+      nextRow = 0;
+      nextCol = curCol + 1;
+    } else {
+      nextRow = curRow;
+      nextCol = curCol;
+    }
+  }
+
+  window._pendingScoreFocusTarget = { row: nextRow, col: nextCol, fromMouse: false };
+
+  // Blur triggers onScoreCellEdit cleanly while `el` is still in DOM.
+  // If score changed, renderScores() re-acquires and focuses _pendingScoreFocusTarget;
+  // otherwise the fallback right below focuses & selects the target cell immediately.
+  el.blur();
+  if (window._pendingScoreFocusTarget) {
+    const pending = window._pendingScoreFocusTarget;
+    window._pendingScoreFocusTarget = null;
+    focusAndSelectScoreCell(pending.row, pending.col);
+  }
+}
+
+window.selectScoreCellText = selectScoreCellText;
+window.focusAndSelectScoreCell = focusAndSelectScoreCell;
+window.onScoreCellMouseDown = onScoreCellMouseDown;
+window.onScoreCellFocus = onScoreCellFocus;
+window.handleMonthlyScoreKeyDown = handleMonthlyScoreKeyDown;
 
 function onScoreCellEdit(el, stuNum, skillKey) {
   const currentClass = getActiveClass();
@@ -5813,12 +5963,24 @@ function onScoreCellEdit(el, stuNum, skillKey) {
   currentClass.monthlyScores[monthKey] = currentClass.monthlyScores[monthKey] || {};
   currentClass.monthlyScores[monthKey][stuNum] = currentClass.monthlyScores[monthKey][stuNum] || {};
 
-  let val = parseFloat(el.innerText.trim());
+  const khDigits = "០១២៣៤៥៦៧៨៩";
+  const rawTrimmed = String(el.innerText || "")
+    .replace(/[០-៩]/g, ch => String(khDigits.indexOf(ch)))
+    .trim();
+
+  let val = parseFloat(rawTrimmed);
   if (isNaN(val) || val < 0) val = 0;
   if (val > 10) val = 10;
   val = Math.round(val * 10) / 10;
   el.innerText = val;
 
+  const prevStored = currentClass.monthlyScores[monthKey][stuNum][skillKey];
+  const origStr = el.dataset.origScore;
+  if (prevStored === val && origStr === String(val)) {
+    return;
+  }
+
+  el.dataset.origScore = String(val);
   currentClass.monthlyScores[monthKey][stuNum][skillKey] = val;
   if (currentClass.clearedScores) {
     currentClass.clearedScores[monthKey] = false;

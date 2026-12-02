@@ -2043,6 +2043,119 @@ function viewClassRoster(classId) {
 }
 
 /* ==========================================================================
+   KHMER ALPHABETICAL STUDENT SORTING HELPERS (SAFE & KEY-PRESERVING)
+   ========================================================================== */
+const _khmerNameCollator = (() => {
+  try {
+    return new Intl.Collator("km", { numeric: true, sensitivity: "variant" });
+  } catch (e) {
+    return null;
+  }
+})();
+
+function normalizeNameForKhmerSort(raw) {
+  let str = String(raw || "").normalize("NFC");
+  // Remove zero-width joiners/spaces and BOM that can distort sort order
+  str = str.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "");
+  // Strip punctuation/symbols, keeping letters, combining marks (vowels/coeng), digits, spaces
+  try {
+    str = str.replace(/[^\p{L}\p{N}\p{M}\s]+/gu, " ");
+  } catch (e) {
+    str = str.replace(/[.,\/#!$%\^&\*;:{}=\-_~`()"\'\[\]\\|<>?+@\u17D4-\u17DC]+/g, " ");
+  }
+  return str.replace(/\s+/g, " ").trim();
+}
+
+function compareKhmerStrings(aStr, bStr) {
+  if (aStr === bStr) return 0;
+  if (_khmerNameCollator) {
+    return _khmerNameCollator.compare(aStr, bStr);
+  }
+  try {
+    return aStr.localeCompare(bStr, "km", { numeric: true });
+  } catch (e) {
+    return aStr.localeCompare(bStr);
+  }
+}
+
+function getStudentSortNameParts(s) {
+  let last = normalizeNameForKhmerSort(s && s.lastName);
+  let first = normalizeNameForKhmerSort(s && s.firstName);
+  const full = normalizeNameForKhmerSort(
+    (s && s.fullName) || `${last} ${first}`
+  );
+  if (!last && first) {
+    const tokens = first.split(" ").filter(Boolean);
+    last = tokens[0] || "";
+    first = tokens.slice(1).join(" ");
+  } else if (last && !first && last.includes(" ")) {
+    const tokens = last.split(" ").filter(Boolean);
+    last = tokens[0] || "";
+    first = tokens.slice(1).join(" ");
+  } else if (!last && !first && full) {
+    const tokens = full.split(" ").filter(Boolean);
+    last = tokens[0] || "";
+    first = tokens.slice(1).join(" ");
+  }
+  return {
+    lastName: last,
+    firstName: first,
+    fullName: full || normalizeNameForKhmerSort(`${last} ${first}`),
+    studentId: normalizeNameForKhmerSort(s && s.studentId),
+    num: Number(s && s.num) || 0
+  };
+}
+
+function compareKhmerStudents(a, b) {
+  const pa = getStudentSortNameParts(a);
+  const pb = getStudentSortNameParts(b);
+  // Keep completely nameless rows at the bottom
+  if (!pa.fullName && pb.fullName) return 1;
+  if (pa.fullName && !pb.fullName) return -1;
+
+  const cmpLast = compareKhmerStrings(pa.lastName, pb.lastName);
+  if (cmpLast !== 0) return cmpLast;
+
+  const cmpFirst = compareKhmerStrings(pa.firstName, pb.firstName);
+  if (cmpFirst !== 0) return cmpFirst;
+
+  const cmpFull = compareKhmerStrings(pa.fullName, pb.fullName);
+  if (cmpFull !== 0) return cmpFull;
+
+  const cmpId = compareKhmerStrings(pa.studentId, pb.studentId);
+  if (cmpId !== 0) return cmpId;
+
+  return pa.num - pb.num;
+}
+
+function getSortedStudentsCopy(studentsList) {
+  return [...(Array.isArray(studentsList) ? studentsList : [])]
+    .filter(Boolean)
+    .sort(compareKhmerStudents);
+}
+
+function getNextStudentNum(studentsList) {
+  return (Array.isArray(studentsList) ? studentsList : []).reduce((max, s) => {
+    const n = Number(s && s.num);
+    return Number.isFinite(n) && n > max ? n : max;
+  }, 0) + 1;
+}
+
+// Sorts ONLY the provided class's students array alphabetically by Khmer name
+// while keeping each existing student's `num` key intact so scores, attendance,
+// study book, trainee & semester extract records remain bound to the same student.
+function sortClassStudentsAlphabetically(cls) {
+  if (!cls || !Array.isArray(cls.students)) return [];
+  cls.students = cls.students.filter(Boolean).sort(compareKhmerStudents);
+  return cls.students;
+}
+
+window.normalizeNameForKhmerSort = normalizeNameForKhmerSort;
+window.compareKhmerStudents = compareKhmerStudents;
+window.getSortedStudentsCopy = getSortedStudentsCopy;
+window.sortClassStudentsAlphabetically = sortClassStudentsAlphabetically;
+
+/* ==========================================================================
    2. STUDENT ROSTER (១០០% តាមគម្រូក្រសួង A4 LANDSCAPE)
    ========================================================================== */
 function renderStudentsRoster() {
@@ -2060,8 +2173,8 @@ function renderStudentsRoster() {
     return;
   }
 
-  // Filter students based on search and gender
-  let students = currentClass.students || [];
+  // Filter students based on search and gender (always display sorted alphabetically in Khmer)
+  let students = getSortedStudentsCopy(currentClass.students);
   if (state.genderFilter !== "all") {
     students = students.filter(s => s.gender === state.genderFilter);
   }
@@ -2315,24 +2428,24 @@ function saveStudentForm() {
   };
 
   if (editNumStr) {
-    // Edit existing
-    const num = parseInt(editNumStr);
-    const idx = currentClass.students.findIndex(s => s.num === num);
+    // Edit existing student while keeping their existing `num` key intact
+    const num = parseInt(editNumStr, 10);
+    const idx = currentClass.students.findIndex(s => s && Number(s.num) === num);
     if (idx !== -1) {
       currentClass.students[idx] = {
         ...currentClass.students[idx],
         ...studentObj
       };
+      sortClassStudentsAlphabetically(currentClass);
       currentClass.totalStudents = currentClass.students.length;
       currentClass.femaleStudents = currentClass.students.filter(s => s.gender === "ស្រី").length;
       currentClass.maleStudents = currentClass.totalStudents - currentClass.femaleStudents;
-      saveDatabase({ classId: currentClass.id, paths: [`students/${idx}`, 'totalStudents', 'femaleStudents', 'maleStudents'] });
+      saveDatabase({ classId: currentClass.id, paths: ['students', 'totalStudents', 'femaleStudents', 'maleStudents'] });
     }
   } else {
-    // Add new
-    const nextNum = currentClass.students.length > 0
-      ? Math.max(...currentClass.students.map(s => s.num)) + 1
-      : 1;
+    // Add new student and re-sort ONLY this class alphabetically without altering existing keys
+    currentClass.students = Array.isArray(currentClass.students) ? currentClass.students.filter(Boolean) : [];
+    const nextNum = getNextStudentNum(currentClass.students);
     studentObj.num = nextNum;
     studentObj.scores = { khmer: 7.0, math: 7.0, science: 7.0, social: 7.0, pe: 8.0, art: 8.0 };
     studentObj.totalScore = 44.0;
@@ -2342,6 +2455,7 @@ function saveStudentForm() {
     studentObj.attendance = { present: 22, excused: 0, unexcused: 0 };
     studentObj.rank = currentClass.students.length + 1;
     currentClass.students.push(studentObj);
+    sortClassStudentsAlphabetically(currentClass);
     currentClass.totalStudents = currentClass.students.length;
     currentClass.femaleStudents = currentClass.students.filter(s => s.gender === "ស្រី").length;
     currentClass.maleStudents = currentClass.totalStudents - currentClass.femaleStudents;
@@ -2354,15 +2468,15 @@ function saveStudentForm() {
 function deleteStudent(studentNum) {
   const currentClass = getActiveClass();
   if (!currentClass) return;
-  const s = currentClass.students.find(st => st.num === studentNum);
+  const targetNum = Number(studentNum);
+  const s = (currentClass.students || []).find(st => st && Number(st.num) === targetNum);
   if (!s) return;
 
   if (confirm(`តើអ្នកពិតជាចង់លុបសិស្ស "${s.fullName}" មែនឬទេ?`)) {
-    currentClass.students = currentClass.students.filter(st => st.num !== studentNum);
-    // Re-index
-    currentClass.students.forEach((st, idx) => {
-      st.num = idx + 1;
-    });
+    // Remove only the target student without re-assigning remaining students' `num` keys
+    // so existing attendance, scores, and study book histories stay attached to each student.
+    currentClass.students = (currentClass.students || []).filter(st => st && Number(st.num) !== targetNum);
+    sortClassStudentsAlphabetically(currentClass);
     currentClass.totalStudents = currentClass.students.length;
     currentClass.femaleStudents = currentClass.students.filter(s => s.gender === "ស្រី").length;
     currentClass.maleStudents = currentClass.totalStudents - currentClass.femaleStudents;
@@ -2463,7 +2577,7 @@ function exportRosterExcel() {
   const currentClass = getActiveClass();
   if (!currentClass) return;
 
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   let csv = "\uFEFF"; // UTF-8 BOM for perfect Khmer text in Excel
 
   // Official Excel Header
@@ -2840,10 +2954,10 @@ function parseAndPreviewMatrix(rows) {
     // Check if first column is numeric (student number or index)
     const col0 = (cols[0] || "").toString().trim();
     if (/^\d+$/.test(col0)) {
-      const num = parseInt(col0);
+      const num = parseInt(col0, 10);
       const stId = (cols[1] || "").toString().trim();
-      const lName = (cols[2] || "").toString().trim();
-      const fName = (cols[3] || "").toString().trim();
+      const lName = (cols[2] || "").toString().replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ").trim();
+      const fName = (cols[3] || "").toString().replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ").trim();
       const gender = (cols[4] || "").toString().trim() || "ប្រុស";
       const dobDay = (cols[5] || "").toString().trim();
       const dobMonth = (cols[6] || "").toString().trim();
@@ -2890,6 +3004,12 @@ function parseAndPreviewMatrix(rows) {
     }
   });
 
+  // Automatically sort imported rows alphabetically in Khmer before preview & commit
+  pendingImportRows = getSortedStudentsCopy(pendingImportRows);
+  pendingImportRows.forEach((st, idx) => {
+    st.num = idx + 1;
+  });
+
   const preview = document.getElementById("importPreviewArea");
   if (pendingImportRows.length === 0) {
     preview.innerHTML = `
@@ -2904,7 +3024,7 @@ function parseAndPreviewMatrix(rows) {
     <div style="background: #f1f5f9; padding: 12px; border-radius: 6px; margin-top: 10px;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
         <strong style="color: #1e3a8a; font-size: 13px;">
-          ✓ បានរកឃើញសិស្សចំនួន ${pendingImportRows.length} នាក់
+          ✓ បានរកឃើញសិស្សចំនួន ${pendingImportRows.length} នាក់ (តម្រៀបតាមអក្ខរក្រមស្វ័យប្រវត្តិ)
         </strong>
       </div>
       <div style="max-height: 220px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 4px;">
@@ -2924,10 +3044,10 @@ function parseAndPreviewMatrix(rows) {
           <tbody>
   `;
 
-  pendingImportRows.slice(0, 10).forEach(s => {
+  pendingImportRows.slice(0, 10).forEach((s, idx) => {
     html += `
       <tr>
-        <td>${s.num}</td>
+        <td>${idx + 1}</td>
         <td style="font-weight: 600; color: #1e3a8a;">${s.studentId}</td>
         <td class="text-left" style="font-weight: 600;">${s.fullName}</td>
         <td>${s.gender === "ស្រី" ? '<span class="gender-badge female">ស្រី</span>' : '<span class="gender-badge male">ប្រុស</span>'}</td>
@@ -2962,8 +3082,12 @@ function commitImport() {
   const importModeElem = document.querySelector('input[name="importMode"]:checked');
   const importMode = importModeElem ? importModeElem.value : "append";
 
-  // Initialize default academic scores & attendance for each student
-  pendingImportRows.forEach((st, idx) => {
+  // Guarantee imported rows are sorted alphabetically in Khmer regardless of input source
+  const sortedImportRows = getSortedStudentsCopy(pendingImportRows);
+  pendingImportRows = sortedImportRows;
+
+  // Initialize default academic scores & attendance for each imported student
+  sortedImportRows.forEach((st) => {
     st.scores = { khmer: 7.0, math: 7.0, science: 7.0, social: 7.0, pe: 8.0, art: 8.0 };
     st.totalScore = 44.0;
     st.avgScore = 7.33;
@@ -2973,20 +3097,23 @@ function commitImport() {
   });
 
   if (importMode === "replace") {
-    // Replace current roster
-    pendingImportRows.forEach((st, idx) => {
+    // Replace current roster cleanly with 1..N keys matching Khmer alphabetical order
+    sortedImportRows.forEach((st, idx) => {
       st.num = idx + 1;
       st.rank = idx + 1;
     });
-    currentClass.students = pendingImportRows;
+    currentClass.students = sortedImportRows;
   } else {
-    // Append to current roster
-    const startNum = currentClass.students.length;
-    pendingImportRows.forEach((st, idx) => {
-      st.num = startNum + idx + 1;
-      st.rank = startNum + idx + 1;
+    // Append to current roster while keeping every existing student's `num` key intact
+    // so existing attendance, scores, and records never shift to another student.
+    currentClass.students = Array.isArray(currentClass.students) ? currentClass.students.filter(Boolean) : [];
+    let nextNum = getNextStudentNum(currentClass.students);
+    sortedImportRows.forEach((st) => {
+      st.num = nextNum++;
+      st.rank = currentClass.students.length + 1;
       currentClass.students.push(st);
     });
+    sortClassStudentsAlphabetically(currentClass);
   }
 
   currentClass.totalStudents = currentClass.students.length;
@@ -2996,7 +3123,7 @@ function commitImport() {
   closeImportModal();
   renderStudentsRoster();
   renderDashboard();
-  alert(`បាននាំចូលសិស្សចំនួន ${pendingImportRows.length} នាក់ ទៅក្នុង ${currentClass.grade} ដោយជោគជ័យ!`);
+  alert(`បាននាំចូលសិស្សចំនួន ${sortedImportRows.length} នាក់ ទៅក្នុង ${currentClass.grade} (តម្រៀបតាមអក្ខរក្រម) ដោយជោគជ័យ!`);
 }
 
 /* ==========================================================================
@@ -3369,7 +3496,7 @@ function renderDailyAttendance() {
       dailyClassSelect.value = currentClass.id;
     }
 
-    const students = currentClass.students || [];
+    const students = getSortedStudentsCopy(currentClass.students);
     if (!state.activeAttendanceDate) {
       state.activeAttendanceDate = typeof getTodayDateString === "function" ? getTodayDateString() : _initDateStr;
     }
@@ -4017,7 +4144,7 @@ function renderMonthlyAttendance() {
     return;
   }
 
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const month = state.activeAttendanceMonth || 11;
   const year = state.activeAttendanceYear || 2026;
   const monthName = KHMER_MONTH_NAMES[month - 1] || "";
@@ -4358,7 +4485,7 @@ function exportMonthlyAttendanceExcel() {
   const currentClass = getActiveClass();
   if (!currentClass) return;
 
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const month = state.activeAttendanceMonth || 11;
   const year = state.activeAttendanceYear || 2026;
   const monthName = KHMER_MONTH_NAMES[month - 1] || "";
@@ -5014,7 +5141,7 @@ function renderScores() {
 }
 
 function renderOfficialMonthlyScoreSheet(currentClass, container) {
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const monthKey = state.activeScoreMonth || "មករា";
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
   const totalStudents = students.length;
@@ -5028,7 +5155,7 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
 
   // Pre-calculate total and average for ranking
   const studentComputed = [];
-  students.forEach((s) => {
+  students.forEach((s, seqIdx) => {
     let rec = currentClass.monthlyScores[monthKey][s.num];
     if (!rec) {
       rec = {};
@@ -5066,6 +5193,7 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
     else if (total > 0) mention = "F";
 
     studentComputed.push({
+      displayNum: seqIdx + 1,
       student: s,
       rec: rec,
       total: total,
@@ -5185,7 +5313,7 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
 
     return `
       <tr>
-        <td class="score-td-num">${s.num || (idx + 1)}</td>
+        <td class="score-td-num">${item.displayNum || (idx + 1)}</td>
         <td class="score-td-lastname border-no-r" style="border-right: hidden !important; border-right-style: hidden !important;">${escapeHtml(lName)}</td>
         <td class="score-td-firstname border-no-l" style="border-left: hidden !important; border-left-style: hidden !important;">${escapeHtml(fName)}</td>
         <td class="score-td-gender">${gender}</td>
@@ -5898,7 +6026,7 @@ function exportMonthlyScoresExcel() {
   const currentClass = getActiveClass();
   if (!currentClass) return;
   const monthKey = state.activeScoreMonth || "មករា";
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
 
   if (typeof XLSX === "undefined") {
@@ -5973,7 +6101,7 @@ function exportMonthlyScoresExcel() {
     const lName = s.lastName || (s.fullName ? s.fullName.trim().split(/\s+/)[0] : "");
     const fName = s.firstName || (s.fullName ? s.fullName.trim().split(/\s+/).slice(1).join(" ") : "");
     const row = [
-      s.num || (idx + 1),
+      idx + 1,
       lName,
       fName,
       s.gender || "ប្រុស"
@@ -7297,7 +7425,7 @@ function renderSemesterRanks() {
   if (semSelect) semSelect.value = sem;
 
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   if (students.length === 0) {
     container.innerHTML = `<p style="text-align:center; padding: 40px; font-family: var(--font-battambang); color: #64748b;">មិនទាន់មានទិន្នន័យសិស្សក្នុងថ្នាក់នេះនៅឡើយទេ</p>`;
     return;
@@ -7721,6 +7849,7 @@ function renderSemesterRanks() {
 
     return {
       student: s,
+      displayNum: idx + 1,
       num: s.num || (idx + 1),
       lName: ln,
       fName: fn,
@@ -7996,7 +8125,7 @@ function exportSemesterScoresExcel() {
   const currentClass = getActiveClass();
   if (!currentClass) return;
   const sem = state.activeSemesterScore || "1";
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
 
   if (typeof XLSX === "undefined") {
@@ -8043,6 +8172,7 @@ function exportSemesterScoresExcel() {
 
     return {
       student: s,
+      displayNum: idx + 1,
       num: s.num || (idx + 1),
       lName: ln,
       fName: fn,
@@ -8080,9 +8210,9 @@ function exportSemesterScoresExcel() {
     item.mention = mention;
   });
 
-  studentRows.forEach((item) => {
+  studentRows.forEach((item, idx) => {
     const row = [
-      item.num,
+      item.displayNum || (idx + 1),
       item.lName,
       item.fName,
       item.gender
@@ -8132,7 +8262,7 @@ function renderSemesterScores() {
   if (semSelect) semSelect.value = sem;
 
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   if (students.length === 0) {
     container.innerHTML = `<p style="text-align:center; padding: 40px; font-family: var(--font-battambang); color: #64748b;">មិនទាន់មានទិន្នន័យសិស្សក្នុងថ្នាក់នេះនៅឡើយទេ</p>`;
     return;
@@ -8162,6 +8292,7 @@ function renderSemesterScores() {
 
     return {
       student: s,
+      displayNum: idx + 1,
       num: s.num || (idx + 1),
       lName: ln,
       fName: fn,
@@ -8294,7 +8425,7 @@ function renderSemesterScores() {
     `;
   }
 
-  function renderRowHtml(r) {
+  function renderRowHtml(r, idx) {
     const skillCells = SEMESTER_EXAM_SUBJECTS.map(sub => {
       const v = r.rec[sub.key] !== undefined ? r.rec[sub.key] : 0;
       return `<td class="sem-score-td-val" contenteditable="true" spellcheck="false" title="ចុចដើម្បីកែប្រែពិន្ទុ" onblur="onSemesterScoreCellEdit(this, ${r.num}, '${sub.key}')" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">${v > 0 ? v : ""}</td>`;
@@ -8302,7 +8433,7 @@ function renderSemesterScores() {
 
     return `
       <tr>
-        <td class="sem-score-td-num">${r.num}</td>
+        <td class="sem-score-td-num">${idx !== undefined ? (idx + 1) : r.num}</td>
         <td class="sem-score-td-lastname border-no-r" style="border-right: hidden !important; text-align: left; padding-left: 5px; padding-right: 1px;">${escapeHtml(r.lName)}</td>
         <td class="sem-score-td-firstname border-no-l" style="border-left: hidden !important; text-align: left; padding-left: 1px; padding-right: 3px;">${escapeHtml(r.fName)}</td>
         <td class="sem-score-td-gender">${escapeHtml(r.gender)}</td>
@@ -9145,7 +9276,7 @@ function renderYearlyAttendance() {
     return;
   }
 
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
   const startYear = parseInt(academicYear.split("-")[0].replace(/[^\d]/g, ""), 10) || 2026;
 
@@ -9508,7 +9639,7 @@ function exportYearlyAttendanceExcel() {
   const currentClass = getActiveClass();
   if (!currentClass) return;
 
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
   const startYear = parseInt(academicYear.split("-")[0].replace(/[^\d]/g, ""), 10) || 2026;
 
@@ -10482,7 +10613,7 @@ function renderMovableToolbar(blockKey) {
   `;
 }
 
-function buildStudyBookStudentHtml(currentClass, s, monthKey, isBatch = false) {
+function buildStudyBookStudentHtml(currentClass, s, monthKey, isBatch = false, displaySeq = null) {
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
   const cleanGrade = getCleanStudyBookGrade(currentClass.grade || "ថ្នាក់ទី ៣");
 
@@ -10766,7 +10897,7 @@ function buildStudyBookStudentHtml(currentClass, s, monthKey, isBatch = false) {
         <div id="sb_right_student_info" class="sb-movable-block">
           ${renderMovableToolbar('sb_right_student_info')}
           <div class="sb-right-student-info">
-            <div>លេខរៀងទី ៖ <strong>${toKhmerNum(s.num)}</strong></div>
+            <div>លេខរៀងទី ៖ <strong>${toKhmerNum(displaySeq !== null ? displaySeq : s.num)}</strong></div>
             <div>ឈ្មោះសិស្ស ៖ <strong style="font-family: var(--font-moul); color: #0000cc;">${studentName}</strong></div>
             <div>ភេទ ៖ <strong>${studentGender}</strong></div>
             <div>អត្តលេខ ៖ <strong>${toKhmerNum(studentId)}</strong></div>
@@ -10875,7 +11006,7 @@ function renderStudyBook() {
     return;
   }
 
-  const students = currentClass.students;
+  const students = getSortedStudentsCopy(currentClass.students);
   const monthKey = state.activeStudyBookMonth || "ធ្នូ";
 
   // Sync Month Select
@@ -10893,18 +11024,20 @@ function renderStudyBook() {
   const studentSelect = document.getElementById("studyBookStudentSelect");
   if (studentSelect) {
     studentSelect.innerHTML = "";
-    students.forEach(s => {
+    students.forEach((s, idx) => {
       const opt = document.createElement("option");
       opt.value = s.num;
       const sName = s.fullName || ((s.lastName || "") + " " + (s.firstName || "")).trim();
-      opt.textContent = `${toKhmerNum(s.num)}. ${sName} (${s.gender || 'ប្រុស'})`;
+      opt.textContent = `${toKhmerNum(idx + 1)}. ${sName} (${s.gender || 'ប្រុស'})`;
       if (s.num === state.activeStudyBookStudentNum) opt.selected = true;
       studentSelect.appendChild(opt);
     });
   }
 
-  const currentStudent = students.find(s => s.num === state.activeStudyBookStudentNum) || students[0];
-  container.innerHTML = buildStudyBookStudentHtml(currentClass, currentStudent, monthKey, false);
+  const currentIdx = students.findIndex(s => s.num === state.activeStudyBookStudentNum);
+  const resolvedIdx = currentIdx >= 0 ? currentIdx : 0;
+  const currentStudent = students[resolvedIdx];
+  container.innerHTML = buildStudyBookStudentHtml(currentClass, currentStudent, monthKey, false, resolvedIdx + 1);
 
   // Initialize movable listeners for all 11 text blocks
   const movableKeys = [
@@ -10930,7 +11063,7 @@ window.changeStudyBookStudent = changeStudyBookStudent;
 function prevStudyBookStudent() {
   const currentClass = getActiveClass();
   if (!currentClass || !currentClass.students || currentClass.students.length === 0) return;
-  const students = currentClass.students;
+  const students = getSortedStudentsCopy(currentClass.students);
   let idx = students.findIndex(s => s.num === state.activeStudyBookStudentNum);
   if (idx <= 0) idx = students.length - 1;
   else idx--;
@@ -10942,7 +11075,7 @@ window.prevStudyBookStudent = prevStudyBookStudent;
 function nextStudyBookStudent() {
   const currentClass = getActiveClass();
   if (!currentClass || !currentClass.students || currentClass.students.length === 0) return;
-  const students = currentClass.students;
+  const students = getSortedStudentsCopy(currentClass.students);
   let idx = students.findIndex(s => s.num === state.activeStudyBookStudentNum);
   if (idx === -1 || idx >= students.length - 1) idx = 0;
   else idx++;
@@ -11065,8 +11198,8 @@ function printStudyBookAll() {
 
   // Render all students' sheets
   let allHtml = "";
-  currentClass.students.forEach(s => {
-    allHtml += buildStudyBookStudentHtml(currentClass, s, monthKey, true);
+  getSortedStudentsCopy(currentClass.students).forEach((s, idx) => {
+    allHtml += buildStudyBookStudentHtml(currentClass, s, monthKey, true, idx + 1);
   });
   container.innerHTML = allHtml;
 
@@ -11085,7 +11218,7 @@ window.printStudyBookAll = printStudyBookAll;
 function exportStudyBookExcel() {
   const currentClass = getActiveClass();
   if (!currentClass) return;
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const monthKey = state.activeStudyBookMonth || "ធ្នូ";
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
 
@@ -11111,7 +11244,7 @@ function exportStudyBookExcel() {
   headerRow.push("មធ្យមភាគ", "ចំណាត់ថ្នាក់", "និទ្ទេស", "អវត្តមាន អ.ច្ប", "អវត្តមាន ច្ប", "អវត្តមានសរុប", "វិន័យ និង សីលធម៌");
   wsData.push(headerRow);
 
-  students.forEach(s => {
+  students.forEach((s, idx) => {
     const sName = s.fullName || ((s.lastName || "") + " " + (s.firstName || "")).trim();
     const scoreStats = getStudentMonthAvg(currentClass, monthKey, s);
     const avgVal = scoreStats.avg;
@@ -11119,7 +11252,7 @@ function exportStudyBookExcel() {
     const sbRec = currentClass.studyBookData?.[s.num]?.[monthKey] || { grades: {}, scores: {}, reinforce: {}, conduct: "ល្អ" };
 
     const row = [
-      s.num,
+      idx + 1,
       s.studentId || s.num,
       sName,
       s.gender || "ប្រុស",
@@ -11750,7 +11883,7 @@ function renderTraineeBook() {
     return;
   }
 
-  const students = currentClass.students;
+  const students = getSortedStudentsCopy(currentClass.students);
 
   // Sync Student Select
   const studentSelect = document.getElementById("traineeStudentSelect");
@@ -11760,7 +11893,7 @@ function renderTraineeBook() {
       const opt = document.createElement("option");
       opt.value = s.num;
       const sName = s.fullName || ((s.lastName || "") + " " + (s.firstName || "")).trim();
-      opt.textContent = `${toKhmerNum(s.num)}. ${sName} (${s.gender})`;
+      opt.textContent = `${toKhmerNum(idx + 1)}. ${sName} (${s.gender})`;
       if (s.num === state.activeTraineeStudentNum) opt.selected = true;
       studentSelect.appendChild(opt);
     });
@@ -11811,7 +11944,7 @@ window.changeTraineeStudent = changeTraineeStudent;
 function prevTraineeStudent() {
   const currentClass = getActiveClass();
   if (!currentClass || !currentClass.students || currentClass.students.length === 0) return;
-  const students = currentClass.students;
+  const students = getSortedStudentsCopy(currentClass.students);
   const curIdx = students.findIndex(s => s.num === state.activeTraineeStudentNum);
   if (curIdx > 0) {
     state.activeTraineeStudentNum = students[curIdx - 1].num;
@@ -11827,7 +11960,7 @@ window.prevTraineeStudent = prevTraineeStudent;
 function nextTraineeStudent() {
   const currentClass = getActiveClass();
   if (!currentClass || !currentClass.students || currentClass.students.length === 0) return;
-  const students = currentClass.students;
+  const students = getSortedStudentsCopy(currentClass.students);
   const curIdx = students.findIndex(s => s.num === state.activeTraineeStudentNum);
   if (curIdx >= 0 && curIdx < students.length - 1) {
     state.activeTraineeStudentNum = students[curIdx + 1].num;
@@ -11863,7 +11996,7 @@ function exportTraineeToExcel() {
     return;
   }
 
-  const students = currentClass.students;
+  const students = getSortedStudentsCopy(currentClass.students);
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
   const schoolName = (state.db && state.db.schoolInfo && state.db.schoolInfo.name) ? state.db.schoolInfo.name : "សាលាបឋមសិក្សា បាន្លួង";
 
@@ -11887,7 +12020,7 @@ function exportTraineeToExcel() {
   headerRow.push("មធ្យមភាគ ឆ១", "ចំណាត់ថ្នាក់ ឆ១", "មធ្យមភាគ ឆ២", "ចំណាត់ថ្នាក់ ឆ២", "មធ្យមភាគប្រចាំឆ្នាំ", "ចំណាត់ថ្នាក់ប្រចាំឆ្នាំ", "និទ្ទេស");
   wsData.push(headerRow);
 
-  students.forEach(s => {
+  students.forEach((s, idx) => {
     const sName = s.fullName || ((s.lastName || "") + " " + (s.firstName || "")).trim();
     const cData = classRankMap.computedByNum[s.num] || getTraineeStudentComputed(currentClass, s);
     const tData = getStudentTraineeData(currentClass, s.num);
@@ -11901,7 +12034,7 @@ function exportTraineeToExcel() {
     const annRank = tData.annualRank || classRankMap.annualAvg[s.num] || "";
     const mention = getTraineeMention(annAvg);
 
-    const row = [s.num, s.studentId || s.num, sName, s.gender];
+    const row = [idx + 1, s.studentId || s.num, sName, s.gender];
     TRAINEE_SUBJECTS.forEach(sub => {
       const subS1 = (tData.sem1Scores && tData.sem1Scores[sub.key]) || cData.sem1Scores[sub.key] || "";
       const subR1 = (tData.sem1Ranks && tData.sem1Ranks[sub.key]) || classRankMap.sem1Subjects[sub.key]?.[s.num] || "";
@@ -12078,7 +12211,7 @@ function renderSemesterExtract() {
   }
 
   // Pre-calculate scores and ranks for all students
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   currentClass.semesterExtractData = currentClass.semesterExtractData || { "1": {}, "2": {} };
   currentClass.semesterExtractData[sem] = currentClass.semesterExtractData[sem] || {};
   currentClass.semesterExtractAnnual = currentClass.semesterExtractAnnual || {};
@@ -12215,6 +12348,7 @@ function renderSemesterExtract() {
 
     return {
       student: s,
+      displayNum: idx + 1,
       num: s.num || (idx + 1),
       lastName: ln,
       firstName: fn,
@@ -12413,7 +12547,7 @@ function renderSemesterExtract() {
 
       rowsHtml += `
         <tr>
-          <td style="width: 32px;">${item.num}</td>
+          <td style="width: 32px;">${item.displayNum || item.num}</td>
           <td class="border-no-r td-lastname" style="width: 68px;">${item.lastName}</td>
           <td class="border-no-l td-firstname" style="width: 97px;">${item.firstName}</td>
           <td style="width: 36px;">${item.gender}</td>
@@ -12492,7 +12626,7 @@ function renderSemesterExtract() {
 
       rowsHtml += `
         <tr>
-          <td style="width: 28px;">${item.num}</td>
+          <td style="width: 28px;">${item.displayNum || item.num}</td>
           <td class="border-no-r td-lastname" style="width: 58px;">${item.lastName}</td>
           <td class="border-no-l td-firstname" style="width: 82px;">${item.firstName}</td>
           <td style="width: 28px;">${item.gender}</td>
@@ -12729,7 +12863,7 @@ function exportSemesterExtractExcel() {
     wsData.push(headerRow);
   }
 
-  const students = currentClass.students || [];
+  const students = getSortedStudentsCopy(currentClass.students);
   const sem1Months = ["តុលា", "វិច្ឆិកា", "ធ្នូ", "មករា", "កុម្ភៈ"];
   const sem2Months = ["មីនា", "មេសា", "ឧសភា", "មិថុនា", "កក្កដា"];
   const semMonths = sem === "1" ? sem1Months : sem2Months;

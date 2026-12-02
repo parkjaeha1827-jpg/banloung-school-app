@@ -12,13 +12,22 @@
   const CUSTOM_PASSWORDS_STORAGE_KEY = "banloung_custom_passwords";
 
   function getCustomPasswords() {
+    let localPwds = {};
     try {
       const raw = localStorage.getItem(CUSTOM_PASSWORDS_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
+      if (raw) localPwds = JSON.parse(raw) || {};
     } catch (e) {
       console.error("[Auth] getCustomPasswords error:", e);
-      return {};
     }
+    try {
+      const dbPwds = (window.state && window.state.db && window.state.db.customPasswords)
+        ? window.state.db.customPasswords
+        : null;
+      if (dbPwds && typeof dbPwds === "object") {
+        return Object.assign({}, localPwds, dbPwds);
+      }
+    } catch (e) {}
+    return localPwds;
   }
 
   const AUTH_USERS = [
@@ -434,6 +443,9 @@
 
   // Perform Logout -> Return to Welcome Landing Screen
   function logout() {
+    if (window.firebaseSync && typeof window.firebaseSync.flushImmediatelyOnExit === "function") {
+      try { window.firebaseSync.flushImmediatelyOnExit(); } catch (e) {}
+    }
     clearSession();
     try {
       localStorage.setItem("banloung_active_tab", "dashboard");
@@ -1007,6 +1019,13 @@
       localStorage.setItem(CUSTOM_PASSWORDS_STORAGE_KEY, JSON.stringify(customPwds));
     } catch (e) {
       console.error("[Auth] save custom password error:", e);
+    }
+
+    if (window.state && window.state.db) {
+      window.state.db.customPasswords = Object.assign({}, window.state.db.customPasswords || {}, customPwds);
+      if (typeof window.saveDatabase === "function") {
+        window.saveDatabase({ section: 'customPasswords', paths: [user.id] });
+      }
     }
 
     user.password = cleanNew;

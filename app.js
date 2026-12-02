@@ -193,14 +193,25 @@ function normalizeSchoolDatabase(db) {
   db.schoolInfo.currentAcademicYear = "២០២៦-២០២៧";
   db.schoolInfo.academicYears = ["២០២៦-២០២៧", "២០២៧-២០២៨"];
 
-  // 2. Ensure classes array
-  if (db.classes) {
-    if (!Array.isArray(db.classes)) {
-      db.classes = Object.values(db.classes);
+  const toOrderedArray = (raw) => {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw.filter(item => item !== null && item !== undefined);
+    if (typeof raw === "object") {
+      return Object.keys(raw)
+        .sort((a, b) => {
+          const na = Number(a);
+          const nb = Number(b);
+          if (!isNaN(na) && !isNaN(nb)) return na - nb;
+          return a.localeCompare(b);
+        })
+        .map(k => raw[k])
+        .filter(item => item !== null && item !== undefined);
     }
-  } else {
-    db.classes = [];
-  }
+    return [];
+  };
+
+  // 2. Ensure classes array
+  db.classes = toOrderedArray(db.classes);
 
   // If classes array is empty, restore from initData
   if (db.classes.length === 0 && initData && initData.classes) {
@@ -209,11 +220,7 @@ function normalizeSchoolDatabase(db) {
 
   // Normalize each class
   db.classes.forEach(c => {
-    if (!c.students) {
-      c.students = [];
-    } else if (!Array.isArray(c.students)) {
-      c.students = Object.values(c.students);
-    }
+    c.students = toOrderedArray(c.students);
     if (!c.attendanceRecords || typeof c.attendanceRecords !== "object") {
       c.attendanceRecords = {};
     } else {
@@ -367,11 +374,12 @@ function normalizeSchoolDatabase(db) {
   }
 
   // 3. Ensure teachers array
-  if (db.teachers) {
-    if (!Array.isArray(db.teachers)) {
-      db.teachers = Object.values(db.teachers);
-    }
-  } else {
+  if (db.teachers && !Array.isArray(db.teachers)) {
+    db.teachers = Object.keys(db.teachers)
+      .sort((a, b) => Number(a) - Number(b))
+      .map(k => db.teachers[k])
+      .filter(Boolean);
+  } else if (!db.teachers) {
     db.teachers = [];
   }
   if (db.teachers.length === 0 && window.INITIAL_SCHOOL_DATA && window.INITIAL_SCHOOL_DATA.teachers) {
@@ -379,11 +387,12 @@ function normalizeSchoolDatabase(db) {
   }
 
   // 3.1. Ensure staffList (ព័ត៌មានបុគ្គលិក ៩ នាក់ផ្លូវការ)
-  if (db.staffList) {
-    if (!Array.isArray(db.staffList)) {
-      db.staffList = Object.values(db.staffList);
-    }
-  } else {
+  if (db.staffList && !Array.isArray(db.staffList)) {
+    db.staffList = Object.keys(db.staffList)
+      .sort((a, b) => Number(a) - Number(b))
+      .map(k => db.staffList[k])
+      .filter(Boolean);
+  } else if (!db.staffList) {
     db.staffList = [];
   }
   if (db.staffList.length === 0 && window.INITIAL_SCHOOL_DATA && window.INITIAL_SCHOOL_DATA.staffList) {
@@ -391,16 +400,22 @@ function normalizeSchoolDatabase(db) {
   }
 
   // 4. Ensure examRooms
-  if (db.examRooms) {
-    if (!Array.isArray(db.examRooms)) db.examRooms = Object.values(db.examRooms);
-  } else {
+  if (db.examRooms && !Array.isArray(db.examRooms)) {
+    db.examRooms = Object.keys(db.examRooms)
+      .sort((a, b) => Number(a) - Number(b))
+      .map(k => db.examRooms[k])
+      .filter(Boolean);
+  } else if (!db.examRooms) {
     db.examRooms = [];
   }
 
   // 5. Ensure hpvList
-  if (db.hpvList) {
-    if (!Array.isArray(db.hpvList)) db.hpvList = Object.values(db.hpvList);
-  } else {
+  if (db.hpvList && !Array.isArray(db.hpvList)) {
+    db.hpvList = Object.keys(db.hpvList)
+      .sort((a, b) => Number(a) - Number(b))
+      .map(k => db.hpvList[k])
+      .filter(Boolean);
+  } else if (!db.hpvList) {
     db.hpvList = [];
   }
 
@@ -486,24 +501,26 @@ function loadDatabase() {
 }
 
 function startFirebaseCloudSync() {
-  if (_firebaseCloudSyncInitialized) return;
   if (window.authSystem && typeof window.authSystem.isLoggedIn === "function" && !window.authSystem.isLoggedIn()) {
     console.log("[FirebaseSync] Deferred Cloud Sync on Welcome/Landing screen before Login (0 MB downloaded).");
+    return;
+  }
+
+  if (_firebaseCloudSyncInitialized) {
+    if (window.firebaseSync && typeof window.firebaseSync.checkForCloudUpdates === "function") {
+      window.firebaseSync.checkForCloudUpdates(true);
+    }
     return;
   }
 
   if (window.firebaseSync && typeof window.firebaseSync.initSync === "function") {
     _firebaseCloudSyncInitialized = true;
     window._firebaseCloudSyncInitialized = true;
+    if (typeof window.firebaseSync.setCloudBaseline === "function" && state.db) {
+      window.firebaseSync.setCloudBaseline(state.db);
+    }
     window.firebaseSync.initSync({
       onInitialData: (cloudData) => {
-        // Local-First: If local has pending offline edits, do NOT let cloud overwrite them!
-        if (window.firebaseSync && typeof window.firebaseSync.hasPendingSync === "function" && window.firebaseSync.hasPendingSync()) {
-          console.log("[FirebaseSync] Local has pending offline changes on startup. Flushing local changes to cloud!");
-          window.firebaseSync.flushPendingQueue();
-          return;
-        }
-
         if (cloudData) {
           const normalized = normalizeSchoolDatabase(cloudData);
           const cloudStCount = normalized.classes
@@ -513,20 +530,17 @@ function startFirebaseCloudSync() {
           if (cloudStCount > 0) {
             state.db = normalized;
             try { localStorage.setItem("banloung_school_db", JSON.stringify(state.db)); } catch(e){}
+            if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
+              try { window.authSystem.syncTeachers(); } catch (e) {}
+            }
             renderApp();
           } else {
             console.warn("[FirebaseSync] Cloud had 0 students. Seeding cloud with authentic 233 students!");
-            window.firebaseSync.saveToCloud(state.db, true);
+            window.firebaseSync.saveToCloud(state.db, true, "__FULL_RESTORE__");
           }
         }
       },
       onRemoteUpdate: (cloudData) => {
-        // Local-First: If local has pending offline edits, ignore remote overwrite to preserve user's work
-        if (window.firebaseSync && typeof window.firebaseSync.hasPendingSync === "function" && window.firebaseSync.hasPendingSync()) {
-          console.log("[FirebaseSync] Remote update arrived while local has un-synced edits. Preserving local edits.");
-          return;
-        }
-
         if (cloudData) {
           const normalized = normalizeSchoolDatabase(cloudData);
           const cloudStCount = normalized.classes
@@ -538,14 +552,16 @@ function startFirebaseCloudSync() {
 
           if (cloudStCount === 0 && localStCount > 0) {
             console.warn("[FirebaseSync] Ignoring remote update with 0 students while local has", localStCount);
-            window.firebaseSync.saveToCloud(state.db, true);
             return;
           }
 
           state.db = normalized;
           try { localStorage.setItem("banloung_school_db", JSON.stringify(state.db)); } catch(e){}
+          if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
+            try { window.authSystem.syncTeachers(); } catch (e) {}
+          }
           const activeEl = document.activeElement;
-          const isTyping = activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA");
+          const isTyping = activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable);
           if (!isTyping) {
             renderApp();
           }
@@ -557,42 +573,68 @@ function startFirebaseCloudSync() {
 }
 window.startFirebaseCloudSync = startFirebaseCloudSync;
 
-function saveDatabase() {
+function saveDatabase(scopeInfo = null) {
   if (!state.db) return;
 
-  // 1. Ensure sync metadata timestamp is updated
+  // 1. Update local cache metadata timestamp
   state.db._syncMeta = state.db._syncMeta || {};
   state.db._syncMeta.lastUpdatedAt = new Date().toISOString();
   state.db._syncMeta.clientApp = "banloung-school-app";
   state.db._syncMeta.schoolName = "សាលាបឋមសិក្សា បាន្លួង";
 
-  // 2. Synchronously save whole latest DB to localStorage immediately (Local-First Guarantee)
+  // 2. Synchronously persist localStorage as local cache only (Cloud is central source of truth)
   try {
     localStorage.setItem("banloung_school_db", JSON.stringify(state.db));
   } catch (e) {
     console.error("[LocalFirst] Storage save error:", e);
   }
 
-  // 3. Local-First Pending Sync Queue (records all offline/pending edits)
-  if (window.firebaseSync && typeof window.firebaseSync.enqueuePendingUpdate === "function") {
-    window.firebaseSync.enqueuePendingUpdate(state.db);
-  }
-
-  // 4. If running with backend server, sync to backend file
+  // 3. Optional backend server save (silent catch on static hosting like Cloudflare/Vercel)
   if (typeof window !== "undefined" && window.location && window.location.protocol.startsWith("http")) {
     fetch("/api/save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state.db)
-    }).catch(() => {
-      // Silent catch: offline or static server mode
-    });
+    }).catch(() => {});
   }
 
-  // 5. Sync to Firebase Realtime Database (granular per active class to minimize bandwidth)
+  // 4. Granular atomic sync to Firebase Realtime Database (NEVER forces activeClassId on non-class edits!)
   if (window.firebaseSync && typeof window.firebaseSync.saveToCloud === "function") {
-    window.firebaseSync.saveToCloud(state.db, false, state.activeClassId || null);
+    const immediate = !!(scopeInfo && scopeInfo.immediate);
+    window.firebaseSync.saveToCloud(state.db, immediate, scopeInfo || null);
   }
+}
+window.saveDatabase = saveDatabase;
+window.saveDb = saveDatabase;
+window.saveStateToStorage = saveDatabase;
+
+function buildDailyAttendanceScope(currentClass, dateStr, targetStudentNum = null) {
+  const paths = [];
+  if (dateStr) paths.push(`attendanceRecords/${dateStr}`);
+  const monthPrefix = dateStr ? dateStr.substring(0, 7) : null;
+  const students = (currentClass && currentClass.students) ? currentClass.students : [];
+  if (targetStudentNum !== null && targetStudentNum !== undefined) {
+    const sIdx = students.findIndex(st => st && st.num === targetStudentNum);
+    if (sIdx >= 0) {
+      if (dateStr) paths.push(`students/${sIdx}/dailyAttendance/${dateStr}`);
+      if (monthPrefix) paths.push(`students/${sIdx}/monthlyAttendance/${monthPrefix}`);
+      paths.push(`students/${sIdx}/attendance`);
+      paths.push(`students/${sIdx}/todayStatus`);
+      paths.push(`students/${sIdx}/todayReason`);
+      paths.push(`students/${sIdx}/activeAttDate`);
+    }
+  } else {
+    students.forEach((_, sIdx) => {
+      if (dateStr) paths.push(`students/${sIdx}/dailyAttendance/${dateStr}`);
+      if (monthPrefix) paths.push(`students/${sIdx}/monthlyAttendance/${monthPrefix}`);
+      paths.push(`students/${sIdx}/attendance`);
+      paths.push(`students/${sIdx}/todayStatus`);
+      paths.push(`students/${sIdx}/todayReason`);
+      paths.push(`students/${sIdx}/activeAttDate`);
+    });
+  }
+  paths.push("clearedYearly");
+  return { classId: currentClass.id, paths };
 }
 
 function getClassesForYear(year) {
@@ -2281,6 +2323,10 @@ function saveStudentForm() {
         ...currentClass.students[idx],
         ...studentObj
       };
+      currentClass.totalStudents = currentClass.students.length;
+      currentClass.femaleStudents = currentClass.students.filter(s => s.gender === "ស្រី").length;
+      currentClass.maleStudents = currentClass.totalStudents - currentClass.femaleStudents;
+      saveDatabase({ classId: currentClass.id, paths: [`students/${idx}`, 'totalStudents', 'femaleStudents', 'maleStudents'] });
     }
   } else {
     // Add new
@@ -2296,9 +2342,11 @@ function saveStudentForm() {
     studentObj.attendance = { present: 22, excused: 0, unexcused: 0 };
     studentObj.rank = currentClass.students.length + 1;
     currentClass.students.push(studentObj);
+    currentClass.totalStudents = currentClass.students.length;
+    currentClass.femaleStudents = currentClass.students.filter(s => s.gender === "ស្រី").length;
+    currentClass.maleStudents = currentClass.totalStudents - currentClass.femaleStudents;
+    saveDatabase({ classId: currentClass.id, paths: ['students', 'totalStudents', 'femaleStudents', 'maleStudents'] });
   }
-
-  saveDatabase();
   closeStudentModal();
   renderStudentsRoster();
 }
@@ -2315,7 +2363,10 @@ function deleteStudent(studentNum) {
     currentClass.students.forEach((st, idx) => {
       st.num = idx + 1;
     });
-    saveDatabase();
+    currentClass.totalStudents = currentClass.students.length;
+    currentClass.femaleStudents = currentClass.students.filter(s => s.gender === "ស្រី").length;
+    currentClass.maleStudents = currentClass.totalStudents - currentClass.femaleStudents;
+    saveDatabase({ classId: currentClass.id, paths: ['students', 'totalStudents', 'femaleStudents', 'maleStudents'] });
     renderStudentsRoster();
   }
 }
@@ -2366,7 +2417,7 @@ function clearClassStudentsData() {
   // Also clear class attendance records
   currentClass.attendanceRecords = {};
 
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: ['students', 'attendanceRecords', 'totalStudents', 'femaleStudents', 'maleStudents'] });
   renderStudentsRoster();
   renderDashboard();
   if (state.activeTab === "attendance_daily" || state.activeStudentSubTab === "attendance_daily") renderDailyAttendance();
@@ -2398,7 +2449,7 @@ function undoClassStudentsData() {
     currentClass.attendanceRecords = lastState.attendanceRecords;
   }
 
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: ['students', 'attendanceRecords', 'totalStudents', 'femaleStudents', 'maleStudents'] });
   renderStudentsRoster();
   renderDashboard();
   if (state.activeTab === "attendance_daily" || state.activeStudentSubTab === "attendance_daily") renderDailyAttendance();
@@ -2474,10 +2525,11 @@ function saveClassDateDirect(classId, type, text) {
   const cleanText = text.trim();
   if (type === 'lunar') {
     currentClass.lunarDate = cleanText;
+    saveDatabase({ classId: currentClass.id, paths: ['lunarDate'] });
   } else if (type === 'solar') {
     currentClass.solarDate = cleanText;
+    saveDatabase({ classId: currentClass.id, paths: ['solarDate'] });
   }
-  saveDatabase();
 }
 
 function openClassDateModal(classId) {
@@ -2516,7 +2568,7 @@ function saveClassDateModal() {
   currentClass.lunarDate = document.getElementById("inputLunarDate").value.trim();
   currentClass.solarDate = document.getElementById("inputSolarDate").value.trim();
 
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: ['lunarDate', 'solarDate'] });
   closeClassDateModal();
   renderStudentsRoster();
 }
@@ -2528,7 +2580,7 @@ function saveMonthlyTeacherDateDirect(classId, monthPrefix, text) {
   const clean = text.trim();
   currentClass.monthlyDates = currentClass.monthlyDates || {};
   currentClass.monthlyDates[monthPrefix] = clean;
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`monthlyDates/${monthPrefix}`] });
 }
 
 function saveRankDateDirect(classId, type, text) {
@@ -2545,7 +2597,10 @@ function saveRankDateDirect(classId, type, text) {
     currentClass.solarDateRank = clean;
     currentClass.rankDates[monthKey].solar = clean;
   }
-  saveDatabase();
+  saveDatabase({
+    classId: currentClass.id,
+    paths: [type === 'lunar' ? 'lunarDateRank' : 'solarDateRank', `rankDates/${monthKey}`]
+  });
   if (typeof showToast === 'function') {
     showToast("✓ បានរក្សាទុកកាលបរិច្ឆេទដោយជោគជ័យ!", "success");
   }
@@ -2566,7 +2621,10 @@ function saveScoreSheetDateDirect(classId, type, text) {
     currentClass.solarDateScore = clean;
     currentClass.scoreDates[monthKey].solar = clean;
   }
-  saveDatabase();
+  saveDatabase({
+    classId: currentClass.id,
+    paths: [type === 'lunar' ? 'lunarDateScore' : 'solarDateScore', `scoreDates/${monthKey}`]
+  });
   if (typeof showToast === 'function') {
     showToast("✓ បានរក្សាទុកកាលបរិច្ឆេទសម្រង់ពិន្ទុដោយជោគជ័យ!", "success");
   }
@@ -2578,7 +2636,7 @@ function saveClassTeacherDirect(classId, text) {
   if (!currentClass) return;
   const clean = text.trim();
   currentClass.teacher = clean;
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: ['teacher'] });
   if (typeof showToast === 'function') {
     showToast("✓ បានរក្សាទុកឈ្មោះគ្រូប្រចាំថ្នាក់ដោយជោគជ័យ!", "success");
   }
@@ -2931,7 +2989,10 @@ function commitImport() {
     });
   }
 
-  saveDatabase();
+  currentClass.totalStudents = currentClass.students.length;
+  currentClass.femaleStudents = currentClass.students.filter(s => s.gender === "ស្រី").length;
+  currentClass.maleStudents = currentClass.totalStudents - currentClass.femaleStudents;
+  saveDatabase({ classId: currentClass.id, paths: ['students', 'totalStudents', 'femaleStudents', 'maleStudents'] });
   closeImportModal();
   renderStudentsRoster();
   renderDashboard();
@@ -3088,7 +3149,7 @@ function autoSaveDailyAttendance(currentClass, dateStr) {
   };
 
   syncMonthlyAttendanceForClass(currentClass, dateStr);
-  saveDatabase();
+  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr));
 }
 
 /**
@@ -3191,7 +3252,7 @@ function markAllDailyPresent() {
   }
 
   syncMonthlyAttendanceForClass(currentClass, dateStr);
-  saveDatabase();
+  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr));
   renderDailyAttendance();
   if (typeof renderMonthlyAttendance === "function") {
     renderMonthlyAttendance();
@@ -3225,16 +3286,10 @@ function saveDailyAttendanceExplicit() {
   const ySel = document.getElementById("monthlyYearSelect");
   if (ySel) ySel.value = String(year);
 
+  if (currentClass) currentClass.clearedYearly = false;
+
   // Perform full commit and save
   autoSaveDailyAttendance(currentClass, dateStr);
-
-  // Synchronize monthly records
-  syncMonthlyAttendanceForClass(currentClass, dateStr);
-
-  // Save database to localStorage
-  saveDatabase();
-
-  if (currentClass) currentClass.clearedYearly = false;
 
   // Refresh views
   renderDailyAttendance();
@@ -3646,7 +3701,8 @@ function setDailyStudentStatus(num, status) {
 
   // Ensure class attendance records object exists
   currentClass.attendanceRecords = currentClass.attendanceRecords || {};
-  if (!currentClass.attendanceRecords[dateStr] || !currentClass.attendanceRecords[dateStr].records) {
+  const hadDayRecord = !!(currentClass.attendanceRecords[dateStr] && currentClass.attendanceRecords[dateStr].records);
+  if (!hadDayRecord) {
     currentClass.attendanceRecords[dateStr] = {
       date: dateStr,
       savedAt: new Date().toISOString(),
@@ -3667,6 +3723,7 @@ function setDailyStudentStatus(num, status) {
   // Update target student only
   const reason = s.dailyAttendance?.[dateStr]?.reason || "";
   currentClass.attendanceRecords[dateStr].records[num] = { status, reason };
+  currentClass.attendanceRecords[dateStr].savedAt = new Date().toISOString();
   s.dailyAttendance = s.dailyAttendance || {};
   s.dailyAttendance[dateStr] = { status, reason };
   s.todayStatus = status;
@@ -3675,8 +3732,8 @@ function setDailyStudentStatus(num, status) {
   // Sync monthly totals
   syncMonthlyAttendanceForClass(currentClass, dateStr);
 
-  // Auto-save to localStorage
-  saveDatabase();
+  // Persist to local cache & Firebase RTDB atomically
+  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr, hadDayRecord ? num : null));
 
   // Re-render views
   renderDailyAttendance();
@@ -3701,9 +3758,10 @@ function setDailyStudentReason(num, reason) {
 
   if (currentClass.attendanceRecords && currentClass.attendanceRecords[dateStr] && currentClass.attendanceRecords[dateStr].records) {
     currentClass.attendanceRecords[dateStr].records[num] = { status, reason };
+    currentClass.attendanceRecords[dateStr].savedAt = new Date().toISOString();
   }
 
-  saveDatabase();
+  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr, num));
 }
 
 
@@ -3752,7 +3810,7 @@ function clearDailyAttendanceData() {
   }
 
   syncMonthlyAttendanceForClass(currentClass, dateStr);
-  saveDatabase();
+  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr));
   renderDailyAttendance();
   if (state.activeTab === "attendance_monthly") renderMonthlyAttendance();
   showAttendanceToast(`✓ បានសម្អាតទិន្នន័យវត្តមានថ្ងៃទី ${dateStr} ដោយជោគជ័យ! (អាចចុច Undo ដើម្បីត្រឡប់មកវិញ)`, 'info');
@@ -3802,7 +3860,7 @@ function undoDailyAttendanceData() {
   }
 
   syncMonthlyAttendanceForClass(currentClass, dateStr);
-  saveDatabase();
+  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr));
   renderDailyAttendance();
   if (state.activeTab === "attendance_monthly") renderMonthlyAttendance();
   showAttendanceToast(`↩ បានត្រឡប់ទិន្នន័យវត្តមានថ្ងៃទី ${dateStr} មកវិញដោយជោគជ័យ!`, 'success');
@@ -4497,7 +4555,8 @@ function clearMonthlyAttendanceData() {
 
   // Re-sync and save
   syncMonthlyAttendanceForClass(currentClass, `${monthPrefix}-01`);
-  saveDatabase();
+  const clearedDatePaths = Object.keys(attRecsForMonth).map(dk => `attendanceRecords/${dk}`);
+  saveDatabase({ classId: currentClass.id, paths: [...clearedDatePaths, 'students'] });
 
   // Re-render
   renderMonthlyAttendance();
@@ -4555,7 +4614,8 @@ function undoMonthlyAttendanceData() {
   }
 
   syncMonthlyAttendanceForClass(currentClass, `${monthPrefix}-01`);
-  saveDatabase();
+  const restoredDatePaths = Object.keys(lastState.attRecs || {}).map(dk => `attendanceRecords/${dk}`);
+  saveDatabase({ classId: currentClass.id, paths: [...restoredDatePaths, 'students'] });
   renderMonthlyAttendance();
   if (state.activeTab === "attendance_daily") renderDailyAttendance();
   showAttendanceToast(`↩ បានត្រឡប់ទិន្នន័យវត្តមានប្រចាំខែ ${monthName} ឆ្នាំ ${year} មកវិញដោយជោគជ័យ!`, 'success');
@@ -5411,7 +5471,12 @@ function onScoreCellEdit(el, stuNum, skillKey) {
   if (currentClass.clearedScores) {
     currentClass.clearedScores[monthKey] = false;
   }
-  if (typeof saveDatabase === "function") saveDatabase();
+  if (typeof saveDatabase === "function") {
+    saveDatabase({
+      classId: currentClass.id,
+      paths: [`monthlyScores/${monthKey}/${stuNum}/${skillKey}`, `clearedScores/${monthKey}`]
+    });
+  }
 
   // Re-render scores to refresh totals, ranks, and grade statistics
   renderScores();
@@ -5437,7 +5502,12 @@ function clearMonthlyScoresData() {
     });
   });
 
-  if (typeof saveDatabase === "function") saveDatabase();
+  if (typeof saveDatabase === "function") {
+    saveDatabase({
+      classId: currentClass.id,
+      paths: [`monthlyScores/${monthKey}`, `clearedScores/${monthKey}`]
+    });
+  }
   renderScores();
   if (typeof showToast === "function") showToast("បានសម្អាតទិន្នន័យពិន្ទុខែ " + monthKey + " រួចរាល់");
 }
@@ -5454,7 +5524,12 @@ function undoMonthlyScoresData() {
     if (currentClass.clearedScores) {
       currentClass.clearedScores[monthKey] = false;
     }
-    if (typeof saveDatabase === "function") saveDatabase();
+    if (typeof saveDatabase === "function") {
+      saveDatabase({
+        classId: currentClass.id,
+        paths: [`monthlyScores/${monthKey}`, `clearedScores/${monthKey}`]
+      });
+    }
     renderScores();
     if (typeof showToast === "function") showToast("បានត្រឡប់ទិន្នន័យពិន្ទុខែ " + monthKey + " មកវិញ");
   } else {
@@ -6858,7 +6933,7 @@ function saveHonorRollDate(field, val) {
   if (!currentClass) return;
   currentClass.honorRollDates = currentClass.honorRollDates || {};
   currentClass.honorRollDates[field] = val.trim();
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`honorRollDates/${field}`] });
 }
 window.saveHonorRollDate = saveHonorRollDate;
 
@@ -6866,7 +6941,7 @@ function saveHonorDirectorName(val) {
   state.db = state.db || {};
   state.db.schoolProfile = state.db.schoolProfile || {};
   state.db.schoolProfile.director = val.trim();
-  saveDatabase();
+  saveDatabase({ section: 'schoolProfile', paths: ['director'] });
 }
 window.saveHonorDirectorName = saveHonorDirectorName;
 
@@ -6874,7 +6949,7 @@ function saveHonorProfileField(field, val) {
   state.db = state.db || {};
   state.db.schoolProfile = state.db.schoolProfile || {};
   state.db.schoolProfile[field] = val.trim();
-  saveDatabase();
+  saveDatabase({ section: 'schoolProfile', paths: [field] });
 }
 window.saveHonorProfileField = saveHonorProfileField;
 
@@ -6954,7 +7029,7 @@ function saveSemesterRankDate(field, val) {
   currentClass.semesterRankDates = currentClass.semesterRankDates || {};
   currentClass.semesterRankDates[sem] = currentClass.semesterRankDates[sem] || {};
   currentClass.semesterRankDates[sem][field] = val.trim();
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterRankDates/${sem}/${field}`] });
 }
 window.saveSemesterRankDate = saveSemesterRankDate;
 
@@ -6973,7 +7048,7 @@ function onSemesterRankCellEdit(el, studentNum, field) {
   } else if (clean === "") {
     delete currentClass.semesterRankEdits[sem][studentNum][field];
   }
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterRankEdits/${sem}/${studentNum}`] });
   renderSemesterRanks();
 }
 window.onSemesterRankCellEdit = onSemesterRankCellEdit;
@@ -7893,7 +7968,7 @@ function onSemesterScoreCellEdit(tdEl, studentNum, subjKey) {
   if (isNaN(val) || val < 0) val = 0;
   if (val > 10) val = 10;
   currentClass.semesterScores[sem][studentNum][subjKey] = val;
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterScores/${sem}/${studentNum}/${subjKey}`] });
   renderSemesterScores();
 }
 window.onSemesterScoreCellEdit = onSemesterScoreCellEdit;
@@ -7905,7 +7980,7 @@ function saveSemesterScoreDate(field, val) {
   currentClass.semesterScoreDates = currentClass.semesterScoreDates || {};
   currentClass.semesterScoreDates[sem] = currentClass.semesterScoreDates[sem] || {};
   currentClass.semesterScoreDates[sem][field] = val.trim();
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterScoreDates/${sem}/${field}`] });
 }
 window.saveSemesterScoreDate = saveSemesterScoreDate;
 
@@ -8407,7 +8482,7 @@ function saveSchoolNameDirect(text) {
   const clean = (text || "").trim();
   if (clean) {
     state.db.schoolInfo.name = clean;
-    saveDatabase();
+    saveDatabase({ section: 'schoolInfo', paths: ['name'] });
     if (typeof showToast === 'function') {
       showToast("✓ បានរក្សាទុកឈ្មោះសាលារៀនដោយជោគជ័យ!", "success");
     }
@@ -8798,7 +8873,7 @@ function saveTeacherForm() {
     state.db.teachers.push(teacherObj);
   }
 
-  saveDatabase();
+  saveDatabase({ section: 'teachers' });
   closeTeacherModal();
   renderTeachers();
   renderDashboard();
@@ -8813,7 +8888,7 @@ function deleteTeacher(tId) {
 
   if (confirm(`តើអ្នកពិតជាចង់លុបគ្រូ "${t.name}" មែនឬទេ?`)) {
     state.db.teachers = state.db.teachers.filter(x => x.id !== tId);
-    saveDatabase();
+    saveDatabase({ section: 'teachers' });
     renderTeachers();
     renderDashboard();
     if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
@@ -9347,32 +9422,32 @@ function renderYearlyAttendance() {
 }
 
 function saveYearlyDate(classId, type, text) {
-  const currentClass = getActiveClass();
-  if (!currentClass || currentClass.id !== classId) return;
+  const currentClass = (state.db.classes || []).find(c => c.id === classId) || getActiveClass();
+  if (!currentClass) return;
   if (!currentClass.yearlyDates) currentClass.yearlyDates = {};
   currentClass.yearlyDates[type] = text.trim();
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`yearlyDates/${type}`] });
 }
 
 function saveYearlyStudentAbsence(classId, studentId, monthNum, type, val) {
-  const currentClass = getActiveClass();
-  if (!currentClass || currentClass.id !== classId) return;
+  const currentClass = (state.db.classes || []).find(c => c.id === classId) || getActiveClass();
+  if (!currentClass) return;
   if (!currentClass.yearlyEdits) currentClass.yearlyEdits = {};
   const key = `${studentId}_${monthNum}`;
   if (!currentClass.yearlyEdits[key]) currentClass.yearlyEdits[key] = {};
   const numVal = parseInt(val.trim(), 10) || 0;
   currentClass.yearlyEdits[key][type] = numVal;
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`yearlyEdits/${key}/${type}`] });
   renderYearlyAttendance();
 }
 
 function saveYearlyStudentRemark(classId, studentId, text) {
-  const currentClass = getActiveClass();
-  if (!currentClass || currentClass.id !== classId) return;
-  const s = currentClass.students ? currentClass.students.find(st => st.num === studentId) : null;
-  if (s) {
-    s.remarks = text.trim();
-    saveDatabase();
+  const currentClass = (state.db.classes || []).find(c => c.id === classId) || getActiveClass();
+  if (!currentClass) return;
+  const sIdx = currentClass.students ? currentClass.students.findIndex(st => st.num === studentId) : -1;
+  if (sIdx >= 0) {
+    currentClass.students[sIdx].remarks = text.trim();
+    saveDatabase({ classId: currentClass.id, paths: [`students/${sIdx}/remarks`] });
   }
 }
 
@@ -9403,7 +9478,7 @@ function clearYearlyAttendanceData() {
 
   currentClass.yearlyEdits = {};
   currentClass.clearedYearly = true;
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: ['yearlyEdits', 'yearlyDates', 'clearedYearly'] });
   renderYearlyAttendance();
   showAttendanceToast(`✓ បានសម្អាតទិន្នន័យស្រង់អវត្តមានប្រចាំឆ្នាំ ${currentClass.grade} ដោយជោគជ័យ! (អាចចុច Undo ដើម្បីត្រឡប់មកវិញ)`, 'info');
 }
@@ -9424,7 +9499,7 @@ function undoYearlyAttendanceData() {
   currentClass.yearlyEdits = lastState.yearlyEdits || {};
   if (lastState.yearlyDates) currentClass.yearlyDates = lastState.yearlyDates;
   currentClass.clearedYearly = lastState.clearedYearly || false;
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: ['yearlyEdits', 'yearlyDates', 'clearedYearly'] });
   renderYearlyAttendance();
   showAttendanceToast(`↩ បានត្រឡប់ទិន្នន័យស្រង់អវត្តមានប្រចាំឆ្នាំមកវិញដោយជោគជ័យ!`, 'success');
 }
@@ -9563,7 +9638,7 @@ function onAnnualRankCellEdit(el, studentNum, field) {
       delete currentClass.annualRankEdits[studentNum][field];
     }
   }
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`annualRankEdits/${studentNum}`] });
   renderAnnualRanks();
 }
 window.onAnnualRankCellEdit = onAnnualRankCellEdit;
@@ -9573,7 +9648,7 @@ function saveAnnualRankDate(field, val) {
   if (!currentClass) return;
   currentClass.annualRankDates = currentClass.annualRankDates || {};
   currentClass.annualRankDates[field] = (val || "").trim();
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`annualRankDates/${field}`] });
 }
 window.saveAnnualRankDate = saveAnnualRankDate;
 
@@ -9583,7 +9658,7 @@ function saveAnnualTeacherName(val) {
   const clean = (val || "").trim();
   if (clean) {
     currentClass.teacher = clean;
-    saveDatabase();
+    saveDatabase({ classId: currentClass.id, paths: ['teacher'] });
     if (typeof showToast === 'function') {
       showToast("✓ បានរក្សាទុកឈ្មោះគ្រូបន្ទុកថ្នាក់ដោយជោគជ័យ!", "success");
     }
@@ -10897,7 +10972,7 @@ function onStudyBookGradeClick(studentNum, monthKey, subjKey, targetGrade) {
 
   sbRec.grades[subjKey] = targetGrade;
   sbRec.scores[subjKey] = currentScore;
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`studyBookData/${studentNum}/${monthKey}`] });
   renderStudyBook();
 }
 window.onStudyBookGradeClick = onStudyBookGradeClick;
@@ -10914,6 +10989,7 @@ function saveStudyBookSubjectScore(studentNum, monthKey, subjKey, grade, val) {
 
   const cleanVal = (val || "").trim();
   const num = parseFloat(cleanVal);
+  const paths = [`studyBookData/${studentNum}/${monthKey}`];
   if (!isNaN(num)) {
     sbRec.scores[subjKey] = num;
     sbRec.grades[subjKey] = grade;
@@ -10925,12 +11001,13 @@ function saveStudyBookSubjectScore(studentNum, monthKey, subjKey, grade, val) {
       currentClass.monthlyScores[monthKey] = currentClass.monthlyScores[monthKey] || {};
       currentClass.monthlyScores[monthKey][studentNum] = currentClass.monthlyScores[monthKey][studentNum] || {};
       currentClass.monthlyScores[monthKey][studentNum][subjObj.defaultSkill] = num;
+      paths.push(`monthlyScores/${monthKey}/${studentNum}/${subjObj.defaultSkill}`);
     }
   } else if (!cleanVal) {
     delete sbRec.scores[subjKey];
     delete sbRec.grades[subjKey];
   }
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths });
   renderStudyBook();
 }
 window.saveStudyBookSubjectScore = saveStudyBookSubjectScore;
@@ -10941,8 +11018,9 @@ function saveStudyBookReinforce(studentNum, monthKey, subjKey, text) {
   currentClass.studyBookData = currentClass.studyBookData || {};
   currentClass.studyBookData[studentNum] = currentClass.studyBookData[studentNum] || {};
   currentClass.studyBookData[studentNum][monthKey] = currentClass.studyBookData[studentNum][monthKey] || { grades: {}, scores: {}, reinforce: {}, conduct: "ល្អ" };
+  currentClass.studyBookData[studentNum][monthKey].reinforce = currentClass.studyBookData[studentNum][monthKey].reinforce || {};
   currentClass.studyBookData[studentNum][monthKey].reinforce[subjKey] = (text || "").trim();
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`studyBookData/${studentNum}/${monthKey}/reinforce/${subjKey}`] });
 }
 window.saveStudyBookReinforce = saveStudyBookReinforce;
 
@@ -10953,17 +11031,17 @@ function saveStudyBookField(studentNum, monthKey, field, text) {
   currentClass.studyBookData[studentNum] = currentClass.studyBookData[studentNum] || {};
   currentClass.studyBookData[studentNum][monthKey] = currentClass.studyBookData[studentNum][monthKey] || { grades: {}, scores: {}, reinforce: {}, conduct: "ល្អ" };
   currentClass.studyBookData[studentNum][monthKey][field] = (text || "").trim();
-  saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`studyBookData/${studentNum}/${monthKey}/${field}`] });
 }
 window.saveStudyBookField = saveStudyBookField;
 
 function saveStudyBookProfile(studentNum, field, text) {
   const currentClass = getActiveClass();
   if (!currentClass || !currentClass.students) return;
-  const s = currentClass.students.find(st => st.num === studentNum);
-  if (!s) return;
-  s[field] = (text || "").trim();
-  saveDatabase();
+  const sIdx = currentClass.students.findIndex(st => st.num === studentNum);
+  if (sIdx < 0) return;
+  currentClass.students[sIdx][field] = (text || "").trim();
+  saveDatabase({ classId: currentClass.id, paths: [`students/${sIdx}/${field}`] });
 }
 window.saveStudyBookProfile = saveStudyBookProfile;
 
@@ -11139,7 +11217,7 @@ function saveTraineeField(studentNum, fieldKey, value) {
   if (!currentClass) return;
   const data = getStudentTraineeData(currentClass, studentNum);
   data[fieldKey] = value;
-  saveDb();
+  saveDatabase({ classId: currentClass.id, paths: [`traineeData/${studentNum}/${fieldKey}`] });
 }
 window.saveTraineeField = saveTraineeField;
 
@@ -11149,7 +11227,7 @@ function saveTraineeNestedField(studentNum, parentKey, subKey, value) {
   const data = getStudentTraineeData(currentClass, studentNum);
   data[parentKey] = data[parentKey] || {};
   data[parentKey][subKey] = value;
-  saveDb();
+  saveDatabase({ classId: currentClass.id, paths: [`traineeData/${studentNum}/${parentKey}/${subKey}`] });
 }
 window.saveTraineeNestedField = saveTraineeNestedField;
 
@@ -11905,7 +11983,7 @@ function saveSemesterExtractScore(studentNum, sem, subKey, value) {
   const data = getStudentSemesterExtractData(currentClass, sem, studentNum);
   data.scores = data.scores || {};
   data.scores[subKey] = value.trim();
-  saveDb();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterExtractData/${sem}/${studentNum}/scores/${subKey}`] });
 }
 window.saveSemesterExtractScore = saveSemesterExtractScore;
 
@@ -11918,7 +11996,7 @@ function saveSemesterExtractMention(studentNum, sem, colKey, value) {
     v = toSemesterGradeLetter(v, 0);
   }
   data[colKey] = v;
-  saveDb();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterExtractData/${sem}/${studentNum}/${colKey}`] });
 }
 window.saveSemesterExtractMention = saveSemesterExtractMention;
 
@@ -11928,7 +12006,7 @@ function saveSemesterExtractDate(sem, dateKey, value) {
   currentClass.semesterExtractDates = currentClass.semesterExtractDates || {};
   currentClass.semesterExtractDates[sem] = currentClass.semesterExtractDates[sem] || {};
   currentClass.semesterExtractDates[sem][dateKey] = value.trim();
-  saveDb();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterExtractDates/${sem}/${dateKey}`] });
 }
 window.saveSemesterExtractDate = saveSemesterExtractDate;
 
@@ -11942,8 +12020,7 @@ function saveSemesterExtractAnnualMention(studentNum, colKey, value) {
     v = toSemesterGradeLetter(v, 0);
   }
   currentClass.semesterExtractAnnual[studentNum][colKey] = v;
-  if (typeof saveDb === "function") saveDb();
-  else if (typeof saveDatabase === "function") saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterExtractAnnual/${studentNum}/${colKey}`] });
 }
 window.saveSemesterExtractAnnualMention = saveSemesterExtractAnnualMention;
 
@@ -11953,8 +12030,7 @@ function saveSemesterExtractOther(studentNum, value) {
   currentClass.semesterExtractAnnual = currentClass.semesterExtractAnnual || {};
   currentClass.semesterExtractAnnual[studentNum] = currentClass.semesterExtractAnnual[studentNum] || {};
   currentClass.semesterExtractAnnual[studentNum].other = (value || "").trim();
-  if (typeof saveDb === "function") saveDb();
-  else if (typeof saveDatabase === "function") saveDatabase();
+  saveDatabase({ classId: currentClass.id, paths: [`semesterExtractAnnual/${studentNum}/other`] });
 }
 window.saveSemesterExtractOther = saveSemesterExtractOther;
 
@@ -12759,14 +12835,12 @@ function getMonthlyReportSavedData(classId, monthKey) {
 }
 
 function saveMonthlyReportData(classId, monthKey, fieldKey, value) {
-  const currentClass = getActiveClass();
+  const currentClass = (state.db && Array.isArray(state.db.classes) ? state.db.classes.find(c => c.id === classId) : null) || getActiveClass();
   if (!currentClass) return;
   currentClass.monthlyReportData = currentClass.monthlyReportData || {};
   currentClass.monthlyReportData[monthKey] = currentClass.monthlyReportData[monthKey] || {};
   currentClass.monthlyReportData[monthKey][fieldKey] = value;
-  if (typeof saveStateToStorage === 'function') {
-    saveStateToStorage();
-  }
+  saveDatabase({ classId: currentClass.id, paths: [`monthlyReportData/${monthKey}/${fieldKey}`] });
 }
 
 function changeMonthlyReportMonth(month) {
@@ -13330,9 +13404,7 @@ function resetMonthlyReportDefaults() {
   const monthKey = state.activeMonthlyReportMonth || state.activeScoreMonth || "មករា";
   if (currentClass && currentClass.monthlyReportData && currentClass.monthlyReportData[monthKey]) {
     delete currentClass.monthlyReportData[monthKey];
-    if (typeof saveStateToStorage === 'function') {
-      saveStateToStorage();
-    }
+    saveDatabase({ classId: currentClass.id, paths: [`monthlyReportData/${monthKey}`] });
     renderMonthlyReport();
   }
 }
@@ -13389,7 +13461,7 @@ function handleStaffCellBlur(cell, realIdx, field) {
     if (field === "spouseLastName" || field === "spouseFirstName") {
       staff.spouseFullName = `${staff.spouseLastName || ""} ${staff.spouseFirstName || ""}`.trim();
     }
-    saveDatabase();
+    saveDatabase({ section: 'staffList' });
     showStaffSaveIndicator();
   }
 }
@@ -13447,7 +13519,7 @@ function addNewStaffMember() {
   };
 
   state.db.staffList.push(newStaff);
-  saveDatabase();
+  saveDatabase({ section: 'staffList' });
   renderStaffInfo();
   showStaffSaveIndicator();
 }
@@ -13468,7 +13540,7 @@ function deleteStaffMember(realIdx) {
 
   list.splice(realIdx, 1);
   list.forEach((item, i) => { item.num = i + 1; });
-  saveDatabase();
+  saveDatabase({ section: 'staffList' });
   renderStaffInfo();
   showStaffSaveIndicator();
 }
@@ -13484,7 +13556,7 @@ function resetStaffInfoToDefault() {
   if (typeof INITIAL_SCHOOL_DATA !== "undefined" && INITIAL_SCHOOL_DATA.staffList) {
     state.db.staffList = JSON.parse(JSON.stringify(INITIAL_SCHOOL_DATA.staffList));
   }
-  saveDatabase();
+  saveDatabase({ section: 'staffList' });
   renderStaffInfo();
   showStaffSaveIndicator();
 }
@@ -13577,7 +13649,7 @@ function handleStaffEditModalSubmit(e) {
   s.currCommune = document.getElementById("staffEditCurrCommune").value.trim();
   s.nationalId = document.getElementById("staffEditNationalId").value.trim();
 
-  saveDatabase();
+  saveDatabase({ section: 'staffList' });
   closeStaffEditModal();
   renderStaffInfo();
   showStaffSaveIndicator();
@@ -15059,16 +15131,11 @@ function executeSchoolDataRestore() {
       localStorage.setItem("banloung_last_restore_file", fileName);
     } catch(e) {}
 
-    // 4. Save via normal database pipeline
-    saveDatabase();
+    // 4. Persist locally & sync intentionally restored full database immediately to Cloud
+    saveDatabase({ fullSync: true, immediate: true });
 
     // 5. Re-render UI views
     renderApp();
-
-    // 6. Synchronize with Firebase Realtime Database
-    if (window.firebaseSync && typeof window.firebaseSync.saveToCloud === "function") {
-      window.firebaseSync.saveToCloud(state.db, true);
-    }
 
     closeRestoreConfirmModal();
 

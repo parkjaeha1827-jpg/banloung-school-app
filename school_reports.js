@@ -166,7 +166,9 @@ function getEffectiveClassMonthlyData(gradeName, monthKey) {
   return {
     gradeName,
     gradeNum: base.gradeNum,
-    teacher: (cls && cls.teacher) || base.teacher,
+    teacher: (typeof window.getHomeroomTeacherName === "function")
+      ? window.getHomeroomTeacherName(cls || gradeName, base.teacher)
+      : ((cls && cls.teacher) || base.teacher),
     total,
     female,
     femPct,

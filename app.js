@@ -360,7 +360,7 @@ function normalizeSchoolDatabase(db) {
       db.classes.push({
         id: `CLS_2027_${c.grade}`.replace(/\s+/g, '_'),
         grade: c.grade,
-        teacher: c.teacher,
+        teacher: (typeof getHomeroomTeacherName === "function") ? getHomeroomTeacherName(c, c.teacher) : c.teacher,
         academicYear: "២០២៧-២០២៨",
         totalStudents: 0,
         femaleStudents: 0,
@@ -663,6 +663,230 @@ function getActiveClass() {
 
   return state.db.classes.find(c => c.id === state.activeClassId) || null;
 }
+
+/* ==========================================================================
+   SINGLE SOURCE OF TRUTH: CLASS <-> HOMEROOM TEACHER MAPPING HELPERS
+   ========================================================================== */
+function normalizeGradeForTeacherMatch(rawGrade) {
+  let s = String(rawGrade || "").normalize("NFC");
+  const khDigits = "០១២៣៤៥៦៧៨៩";
+  s = s.replace(/[០-៩]/g, ch => String(khDigits.indexOf(ch)));
+  s = s.replace(/[\u200B-\u200D\u2060\uFEFF\s]+/g, "").toLowerCase();
+  if (!s || s === "-" || s === "none" || s === "null" || s === "undefined" || s === "គ្មាន" || s === "មិនកំណត់" || s === "admin") {
+    return "";
+  }
+  if (s === "k" || s === "kindergarten" || s === "cls_មត្តេយ្យ1" || /^.*មត្តេយ្យ1?$/.test(s)) {
+    return "grade:0";
+  }
+  const m = s.match(/^(?:cls_(?:20\d{2}_)?)?(?:ថ្នាក់ទី|ថ្នាក់|grade|g)?0*([1-6])$/);
+  if (m) {
+    return `grade:${m[1]}`;
+  }
+  return s;
+}
+
+function resolveClassObjectForTeacher(classOrIdOrGrade) {
+  if (!classOrIdOrGrade) return null;
+  if (typeof classOrIdOrGrade === "object") return classOrIdOrGrade;
+  const classes = (state && state.db && Array.isArray(state.db.classes)) ? state.db.classes : [];
+  const activeYear = (state && state.activeYear) || "២០២៦-២០២៧";
+  const byId = classes.find(c => c && c.id === classOrIdOrGrade);
+  if (byId) return byId;
+
+  const targetKey = normalizeGradeForTeacherMatch(classOrIdOrGrade);
+  if (!targetKey) return null;
+  return (
+    classes.find(c => c && c.academicYear === activeYear && normalizeGradeForTeacherMatch(c.grade || c.name || c.id) === targetKey) ||
+    classes.find(c => c && normalizeGradeForTeacherMatch(c.grade || c.name || c.id) === targetKey) ||
+    null
+  );
+}
+
+function findTeacherRecordForClass(classOrIdOrGrade) {
+  const teachers = (state && state.db && Array.isArray(state.db.teachers))
+    ? state.db.teachers.filter(Boolean)
+    : [];
+  if (teachers.length === 0) return null;
+
+  const clsObj = resolveClassObjectForTeacher(classOrIdOrGrade);
+  const rawId = typeof classOrIdOrGrade === "string"
+    ? classOrIdOrGrade
+    : (clsObj && clsObj.id ? clsObj.id : "");
+
+  if (rawId) {
+    const byClassId = teachers.find(t =>
+      (t.classId && t.classId === rawId) ||
+      (Array.isArray(t.classIds) && t.classIds.includes(rawId))
+    );
+    if (byClassId) return byClassId;
+  }
+
+  const targetKey = normalizeGradeForTeacherMatch(
+    (clsObj && (clsObj.grade || clsObj.name || clsObj.id)) ||
+    (typeof classOrIdOrGrade === "string" ? classOrIdOrGrade : "")
+  );
+  if (!targetKey) return null;
+
+  return teachers.find(t => {
+    const tKey = normalizeGradeForTeacherMatch(t.grade || t.classId || "");
+    return tKey && tKey === targetKey;
+  }) || null;
+}
+
+function getHomeroomTeacherInfo(classOrIdOrGrade, fallbackName = "") {
+  const clsObj = resolveClassObjectForTeacher(classOrIdOrGrade);
+  const tRec = findTeacherRecordForClass(clsObj || classOrIdOrGrade);
+
+  const authUsers = (window.authSystem && Array.isArray(window.authSystem.USERS))
+    ? window.authSystem.USERS
+    : [];
+  const targetKey = normalizeGradeForTeacherMatch(
+    (clsObj && (clsObj.grade || clsObj.name || clsObj.id)) ||
+    (typeof classOrIdOrGrade === "string" ? classOrIdOrGrade : "")
+  );
+  const authAcc = authUsers.find(u =>
+    u && !u.isAdmin && (
+      (clsObj && clsObj.id && u.classId === clsObj.id) ||
+      (typeof classOrIdOrGrade === "string" && (u.classId === classOrIdOrGrade || u.id === classOrIdOrGrade)) ||
+      (targetKey && normalizeGradeForTeacherMatch(u.grade || u.classId) === targetKey)
+    )
+  ) || null;
+
+  const teacherNameFromDir = tRec && tRec.name ? String(tRec.name).trim() : "";
+  const teacherNameFromClass = clsObj && clsObj.teacher ? String(clsObj.teacher).trim() : "";
+  const teacherNameFromAuth = authAcc && authAcc.teacher ? String(authAcc.teacher).trim() : "";
+  const cleanFallback = String(fallbackName || "").trim();
+
+  const resolvedName = teacherNameFromDir || teacherNameFromClass || teacherNameFromAuth || cleanFallback;
+  const gender = (tRec && tRec.gender) || (clsObj && clsObj.teacherGender) || (authAcc && authAcc.gender) || "ប្រុស";
+  const title = gender === "ស្រី" ? "អ្នកគ្រូ" : "លោកគ្រូ";
+  const source = teacherNameFromDir
+    ? "teachers"
+    : (teacherNameFromClass ? "class_fallback" : (teacherNameFromAuth ? "auth_fallback" : "default_fallback"));
+
+  return {
+    name: resolvedName,
+    gender,
+    title,
+    phone: (tRec && tRec.phone) || "",
+    email: (tRec && tRec.email) || "",
+    position: (tRec && tRec.position) || "គ្រូបង្រៀន",
+    teacherRecord: tRec || null,
+    classRecord: clsObj || null,
+    source
+  };
+}
+
+function getHomeroomTeacherName(classOrIdOrGrade, fallbackName = "") {
+  return getHomeroomTeacherInfo(classOrIdOrGrade, fallbackName).name;
+}
+
+function getClassesManagedByTeacher(teacherRec, academicYear = null) {
+  const classes = (state && state.db && Array.isArray(state.db.classes)) ? state.db.classes : [];
+  if (!teacherRec) return [];
+  const tKey = normalizeGradeForTeacherMatch(teacherRec.grade || teacherRec.classId || "");
+  return classes.filter(c => {
+    if (!c) return false;
+    if (academicYear && c.academicYear !== academicYear) return false;
+    if (teacherRec.classId && c.id === teacherRec.classId) return true;
+    if (Array.isArray(teacherRec.classIds) && teacherRec.classIds.includes(c.id)) return true;
+    return !!(tKey && normalizeGradeForTeacherMatch(c.grade || c.name || c.id) === tKey);
+  });
+}
+
+// Sync homeroom teacher assignments from Teacher Directory -> matching Class records
+// saving ONLY affected `classes/{idx}/teacher` nodes (never modifying students/scores/attendance).
+function syncTeacherAssignmentsToClasses(affectedKeysOrIds = null, clearedTeacherNamesMap = null) {
+  if (!state || !state.db || !Array.isArray(state.db.classes)) return [];
+  const filterSet = (affectedKeysOrIds && affectedKeysOrIds.length > 0)
+    ? new Set(affectedKeysOrIds.map(x => String(x)))
+    : null;
+  const changedClassIds = [];
+
+  state.db.classes.forEach(cls => {
+    if (!cls) return;
+    const clsKey = normalizeGradeForTeacherMatch(cls.grade || cls.name || cls.id);
+    if (filterSet && !filterSet.has(cls.id) && !(clsKey && filterSet.has(clsKey))) {
+      return;
+    }
+
+    const tRec = findTeacherRecordForClass(cls);
+    if (tRec && tRec.name) {
+      const nextName = String(tRec.name).trim();
+      if (cls.teacher !== nextName) {
+        cls.teacher = nextName;
+        changedClassIds.push(cls.id);
+      }
+    } else if (clearedTeacherNamesMap) {
+      const prevCleared = clearedTeacherNamesMap[cls.id] || (clsKey ? clearedTeacherNamesMap[clsKey] : "");
+      if (prevCleared && cls.teacher === prevCleared) {
+        cls.teacher = "";
+        changedClassIds.push(cls.id);
+      }
+    }
+  });
+
+  changedClassIds.forEach(cid => {
+    saveDatabase({ classId: cid, paths: ["teacher"] });
+  });
+  return changedClassIds;
+}
+
+// Sync an inline teacher name edit (e.g., on score sheet, honor roll, or monthly report)
+// back into Teacher Management & matching class records without touching student data.
+function syncInlineClassTeacherName(classId, newName) {
+  const clean = String(newName || "").trim();
+  const classes = (state && state.db && Array.isArray(state.db.classes)) ? state.db.classes : [];
+  const targetCls = classes.find(c => c && c.id === classId) || getActiveClass();
+  if (!targetCls || !clean) return;
+
+  const targetKey = normalizeGradeForTeacherMatch(targetCls.grade || targetCls.name || targetCls.id);
+  const changedClassIds = [];
+  if (targetCls.teacher !== clean) {
+    targetCls.teacher = clean;
+    changedClassIds.push(targetCls.id);
+  }
+
+  let teacherUpdated = false;
+  const matchedTeacher = findTeacherRecordForClass(targetCls);
+  if (matchedTeacher && matchedTeacher.name !== clean) {
+    matchedTeacher.name = clean;
+    teacherUpdated = true;
+  }
+
+  // Also sync sibling academic-year classes for the same normalized grade
+  if (targetKey) {
+    classes.forEach(c => {
+      if (c && c.id !== targetCls.id && normalizeGradeForTeacherMatch(c.grade || c.name || c.id) === targetKey) {
+        if (c.teacher !== clean) {
+          c.teacher = clean;
+          changedClassIds.push(c.id);
+        }
+      }
+    });
+  }
+
+  if (teacherUpdated) {
+    saveDatabase({ section: "teachers" });
+  }
+  changedClassIds.forEach(cid => {
+    saveDatabase({ classId: cid, paths: ["teacher"] });
+  });
+  if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
+    try { window.authSystem.syncTeachers(); } catch (e) {}
+  }
+  if (typeof updateClassSelectOptions === "function") {
+    updateClassSelectOptions();
+  }
+}
+
+window.normalizeGradeForTeacherMatch = normalizeGradeForTeacherMatch;
+window.findTeacherRecordForClass = findTeacherRecordForClass;
+window.getHomeroomTeacherInfo = getHomeroomTeacherInfo;
+window.getHomeroomTeacherName = getHomeroomTeacherName;
+window.getClassesManagedByTeacher = getClassesManagedByTeacher;
+window.syncTeacherAssignmentsToClasses = syncTeacherAssignmentsToClasses;
+window.syncInlineClassTeacherName = syncInlineClassTeacherName;
 
 // Navigation & Tab Switching
 function setupNavigation() {
@@ -1694,7 +1918,7 @@ function updateClassSelectOptions() {
     classes.forEach(c => {
       const opt = document.createElement("option");
       opt.value = c.id;
-      opt.textContent = `${c.grade} (${c.students.length} នាក់ | គ្រូ: ${c.teacher})`;
+      opt.textContent = `${c.grade} (${c.students.length} នាក់ | គ្រូ: ${getHomeroomTeacherName(c, "មិនទាន់កំណត់")})`;
       if (c.id === state.activeClassId) opt.selected = true;
       select.appendChild(opt);
     });
@@ -2006,7 +2230,7 @@ function renderDashboardClassSummaryTable(classesList) {
       <tr>
         <td>${idx + 1}</td>
         <td style="font-weight: 700; color: var(--primary); text-align: left; padding-left: 10px;">${c.grade}</td>
-        <td>${c.teacher}</td>
+        <td>${escapeHtml(getHomeroomTeacherName(c, "-"))}</td>
         <td style="font-weight: 700;">${c.students.length}</td>
         <td style="color: #be185d; font-weight: 600;">${fCount}</td>
         <td style="color: #0369a1; font-weight: 600;">${mCount}</td>
@@ -2313,7 +2537,7 @@ function renderStudentsRoster() {
             </div>
             <div class="sign-role">គ្រូប្រចាំថ្នាក់</div>
             <div class="sign-space"></div>
-            <div class="sign-name">${currentClass.teacher || "គ្រូបង្រៀន"}</div>
+            <div class="sign-name">${escapeHtml(getHomeroomTeacherName(currentClass, "គ្រូបង្រៀន"))}</div>
           </div>
         </div>
       </div>
@@ -2618,7 +2842,7 @@ function exportRosterExcel() {
   csv += `,,,,,,,,,,,,,${currentClass.lunarDate || ""}\n`;
   csv += `,,,បានឃើញ និង ឯកភាព,,,,,,,,,,,,${currentClass.solarDate || ""}\n`;
   csv += `,,,នាយកសាលា,,,,,,,,,,,,,,គ្រូប្រចាំថ្នាក់\n`;
-  csv += `,,,,,,,,,,,,,,,,,${currentClass.teacher || ""}\n`;
+  csv += `,,,,,,,,,,,,,,,,,${getHomeroomTeacherName(currentClass, "")}\n`;
 
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -2748,9 +2972,9 @@ window.saveScoreSheetDateDirect = saveScoreSheetDateDirect;
 function saveClassTeacherDirect(classId, text) {
   const currentClass = (state.db.classes || []).find(c => c.id === classId) || getActiveClass();
   if (!currentClass) return;
-  const clean = text.trim();
-  currentClass.teacher = clean;
-  saveDatabase({ classId: currentClass.id, paths: ['teacher'] });
+  const clean = (text || "").trim().replace(/\s+/g, " ");
+  if (!clean) return;
+  syncInlineClassTeacherName(currentClass.id, clean);
   if (typeof showToast === 'function') {
     showToast("✓ បានរក្សាទុកឈ្មោះគ្រូប្រចាំថ្នាក់ដោយជោគជ័យ!", "success");
   }
@@ -3634,7 +3858,7 @@ function renderDailyAttendance() {
             វត្តមានប្រចាំថ្ងៃ៖ ${currentClass.grade} (ថ្ងៃទី ${day} ខែ ${monthName} ឆ្នាំ ${year})
           </h3>
           <p style="font-size: 12px; color: #64748b; margin-top: 4px;">
-            គ្រូប្រចាំថ្នាក់: <strong>${currentClass.teacher}</strong> | ឆ្នាំសិក្សា: <strong>${currentClass.academicYear}</strong> | កាលបរិច្ឆេទ: <code>${dateStr}</code>
+            គ្រូប្រចាំថ្នាក់: <strong>${escapeHtml(getHomeroomTeacherName(currentClass, "-"))}</strong> | ឆ្នាំសិក្សា: <strong>${currentClass.academicYear}</strong> | កាលបរិច្ឆេទ: <code>${dateStr}</code>
           </p>
         </div>
         <div style="display: flex; gap: 8px; align-items: center;" class="no-print">
@@ -3766,7 +3990,7 @@ function renderDailyAttendance() {
           <div>ថ្ងៃទី....... ខែ....... ឆ្នាំ ${toKhmerNum(year)}</div>
           <div style="font-weight: 700; margin-top: 2px;">គ្រូប្រចាំថ្នាក់</div>
           <div style="height: 55px;"></div>
-          <div style="font-weight: 700;">${currentClass.teacher || ""}</div>
+          <div style="font-weight: 700;">${escapeHtml(getHomeroomTeacherName(currentClass, ""))}</div>
         </div>
       </div>
 
@@ -4459,7 +4683,7 @@ function renderMonthlyAttendance() {
             <strong>គ្រូប្រចាំថ្នាក់</strong>
           </div>
           <div class="monthly-reg-sig-name">
-            ${escapeHtml(currentClass.teacher || "")}
+            ${escapeHtml(getHomeroomTeacherName(currentClass, ""))}
           </div>
         </div>
       </div>
@@ -4498,7 +4722,7 @@ function exportMonthlyAttendanceExcel() {
   // Row 2: Title
   const r2 = [`បញ្ជីហៅឈ្មោះសិស្ស ផ្នែកអវត្តមានប្រចាំខែ ${monthName} ឆ្នាំសិក្សា ${academicYear}`];
   // Row 3: Class info
-  const r3 = [`ថ្នាក់៖ ${currentClass.grade} | គ្រូប្រចាំថ្នាក់៖ ${currentClass.teacher} | សិស្សសរុប៖ ${students.length} នាក់`];
+  const r3 = [`ថ្នាក់៖ ${currentClass.grade} | គ្រូប្រចាំថ្នាក់៖ ${getHomeroomTeacherName(currentClass, "")} | សិស្សសរុប៖ ${students.length} នាក់`];
 
   // Header 1
   const h1 = ["ល.រ", "អត្តលេខ", "គោត្តនាម", "នាម", "ភេទ"];
@@ -4589,7 +4813,7 @@ function exportMonthlyAttendanceExcel() {
 
   rows.push([]);
   rows.push([`បញ្ឈប់បញ្ជីក្នុងខែនេះនូវចំនួន ${daysInMonth} ពេល`, "", "", "", "", monthlyTeacherDate]);
-  rows.push(["បានឃើញ និង ឯកភាព - នាយកសាលា", "", "", "", "", `គ្រូប្រចាំថ្នាក់៖ ${currentClass.teacher || ""}`]);
+  rows.push(["បានឃើញ និង ឯកភាព - នាយកសាលា", "", "", "", "", `គ្រូប្រចាំថ្នាក់៖ ${getHomeroomTeacherName(currentClass, "")}`]);
 
   if (typeof XLSX !== "undefined") {
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -5481,7 +5705,7 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
                 <div class="sig-role" style="margin-top: 6px;">គ្រូប្រចាំថ្នាក់</div>
                 <div class="sig-space" style="height: 38px;"></div>
                 <div class="sig-name" contenteditable="true" spellcheck="false" title="ចុចត្រង់នេះដើម្បីកែសម្រួលឈ្មោះគ្រូប្រចាំថ្នាក់ (ចុចក្រៅ ឬ Enter ដើម្បីរក្សាទុក)" onblur="saveClassTeacherDirect('${currentClass.id}', this.innerText)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
-                  ${escapeHtml(currentClass.teacher || "ផន ច័ន្ទតារា")}
+                  ${escapeHtml(getHomeroomTeacherName(currentClass, "ផន ច័ន្ទតារា"))}
                 </div>
               </div>
               <div class="approval-resize-handle no-print" title="ចុចអូសដើម្បីពង្រីក-បង្រួម (Drag to resize)">
@@ -6121,7 +6345,7 @@ function exportMonthlyScoresExcel() {
     || `ធ្វើនៅ បាន្លួង ថ្ងៃទី ១៩ ខែ ${monthKey} ឆ្នាំ ${academicYear.split("-")[0]}`;
   wsData.push([""]);
   wsData.push(["បានឃើញ និង ឯកភាព", "", "", "", "", "", "", "", "", exportSolar]);
-  wsData.push(["នាយកសាលា", "", "", "", "", "", "", "", "", `គ្រូប្រចាំថ្នាក់៖ ${currentClass.teacher || ""}`]);
+  wsData.push(["នាយកសាលា", "", "", "", "", "", "", "", "", `គ្រូប្រចាំថ្នាក់៖ ${getHomeroomTeacherName(currentClass, "")}`]);
 
   const ws = XLSX.utils.aoa_to_sheet(wsData);
   XLSX.utils.book_append_sheet(wb, ws, "ពិន្ទុប្រចាំខែ");
@@ -6578,7 +6802,7 @@ function renderMonthlyRanks() {
               <div class="sig-role" style="margin-top: 6px; font-family: var(--font-moul-light); color: #0000cc; font-size: 10.2pt; text-align: center;">គ្រូប្រចាំថ្នាក់</div>
               <div class="sig-space" style="height: 38px;"></div>
               <div class="sig-name sig-teacher-name" contenteditable="true" spellcheck="false" title="ចុចត្រង់នេះដើម្បីកែសម្រួលឈ្មោះគ្រូប្រចាំថ្នាក់ (ចុចក្រៅ ឬ Enter ដើម្បីរក្សាទុក)" onblur="saveClassTeacherDirect('${currentClass.id}', this.innerText)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" style="font-family: var(--font-moul-light); color: #0000cc; font-size: 10.2pt; text-align: center;">
-                ${escapeHtml(currentClass.teacher || "លី ស្រីនូ")}
+                ${escapeHtml(getHomeroomTeacherName(currentClass, "លី ស្រីនូ"))}
               </div>
             </div>
             <div class="approval-resize-handle no-print" title="ចុចអូសដើម្បីពង្រីក-បង្រួម (Drag to resize)">
@@ -6982,7 +7206,7 @@ function renderHonorRoll() {
   const cleanGrade = getCleanGradeDisplay(gradeRaw);
   const gradeVal = cleanGrade.replace(/^ថ្នាក់ទី\s*/, "").replace(/^ថ្នាក់\s*/, "").trim() || cleanGrade;
 
-  const teacherVal = currentClass.teacher || "លី ស្រីនូ";
+  const teacherVal = getHomeroomTeacherName(currentClass, "លី ស្រីនូ");
   const directorVal = (state.db && state.db.schoolProfile && state.db.schoolProfile.director && state.db.schoolProfile.director !== "អ៊ិន សុខុម") ? state.db.schoolProfile.director : "";
 
   currentClass.honorRollDates = currentClass.honorRollDates || {};
@@ -7582,7 +7806,7 @@ function renderSemesterRanks() {
     const solarDirector = savedDates.solarDirector || "បាន្លួង ថ្ងៃទី ១០ ខែ កក្កដា ឆ្នាំ ២០២៣";
     const lunarTeacher = savedDates.lunarTeacher || "ថ្ងៃ ចន្ទ ៨ រោច ខែ បឋមាសាឍ ឆ្នាំ ថោះ បញ្ចស័ក ព.ស ២៥៦៧";
     const solarTeacher = savedDates.solarTeacher || "បាន្លួង ថ្ងៃទី ១០ ខែ កក្កដា ឆ្នាំ ២០២៣";
-    const teacherVal = currentClass.teacher || "ផន ច័ន្ទតារា";
+    const teacherVal = getHomeroomTeacherName(currentClass, "ផន ច័ន្ទតារា");
 
     function pad2(num) {
       return String(num).padStart(2, '0');
@@ -8362,7 +8586,7 @@ function renderSemesterScores() {
   const solarDirector = savedDates.solarDirector || "បាន្លួង ថ្ងៃទី ១០ ខែ កក្កដា ឆ្នាំ ២០២៣";
   const lunarTeacher = savedDates.lunarTeacher || "ថ្ងៃ ចន្ទ ៨ រោច ខែ បឋមាសាឍ ឆ្នាំ ថោះ បញ្ចស័ក ព.ស ២៥៦៧";
   const solarTeacher = savedDates.solarTeacher || "បាន្លួង ថ្ងៃទី ១០ ខែ កក្កដា ឆ្នាំ ២០២៣";
-  const teacherVal = currentClass.teacher || "ផន ច័ន្ទតារា";
+  const teacherVal = getHomeroomTeacherName(currentClass, "ផន ច័ន្ទតារា");
 
   // Split into pages matching PDF: Page 1 holds up to 26 rows, Page 2 holds 27..N
   const PAGE_SIZE_P1 = 26;
@@ -8631,7 +8855,7 @@ function renderSummaryScoresView(currentClass, container) {
         <h3 style="font-size: 16px; font-weight: 700; color: var(--primary);">
           តារាងពិន្ទុ និងចំណាត់ថ្នាក់សិស្ស៖ ${currentClass.grade} (សម័យប្រឡង៖ ${state.activeScorePeriod})
         </h3>
-        <p style="font-size: 12px; color: #64748b;">ឆ្នាំសិក្សា៖ <strong>${currentClass.academicYear}</strong> | គ្រូប្រចាំថ្នាក់៖ <strong>${currentClass.teacher}</strong></p>
+        <p style="font-size: 12px; color: #64748b;">ឆ្នាំសិក្សា៖ <strong>${currentClass.academicYear}</strong> | គ្រូប្រចាំថ្នាក់៖ <strong>${escapeHtml(getHomeroomTeacherName(currentClass, "-"))}</strong></p>
       </div>
       <div style="display: flex; gap: 8px;">
         <button class="btn btn-sm btn-accent" onclick="openHonorRollModal()">
@@ -8751,7 +8975,7 @@ function openStudentReportCard(num) {
         <div>ភេទ៖ <strong>${s.gender}</strong></div>
         <div>អត្តលេខ៖ <strong>${s.studentId || "-"}</strong></div>
         <div>ថ្ងៃខែឆ្នាំកំណើត៖ <strong>${s.dobDay} ${s.dobMonth} ${s.dobYear}</strong></div>
-        <div>គ្រូប្រចាំថ្នាក់៖ <strong>${currentClass.teacher}</strong></div>
+        <div>គ្រូប្រចាំថ្នាក់៖ <strong>${escapeHtml(getHomeroomTeacherName(currentClass, "-"))}</strong></div>
         <div>ចំណាត់ថ្នាក់ក្នុងថ្នាក់៖ <strong style="color: #b45309; font-size: 16px;">លេខ ${s.rank}</strong> នៃសិស្ស ${currentClass.students.length} នាក់</div>
       </div>
 
@@ -8792,7 +9016,7 @@ function openStudentReportCard(num) {
           <div>${currentClass.solarDate}</div>
           <div style="font-weight: 700; margin-top: 4px;">គ្រូប្រចាំថ្នាក់</div>
           <div style="height: 45px;"></div>
-          <div style="font-weight: 700;">${currentClass.teacher}</div>
+          <div style="font-weight: 700;">${escapeHtml(getHomeroomTeacherName(currentClass, ""))}</div>
         </div>
       </div>
     </div>
@@ -8864,34 +9088,159 @@ function closeHonorRollModal() {
 }
 
 /* ==========================================================================
-   6. TEACHERS MANAGEMENT (គ្រប់គ្រងគ្រូបង្រៀន)
+   6. TEACHERS MANAGEMENT (គ្រប់គ្រងគ្រូបង្រៀន & ការផ្គូផ្គងថ្នាក់)
    ========================================================================== */
+function getNextTeacherId(teachersList) {
+  const list = Array.isArray(teachersList) ? teachersList : [];
+  let maxNum = 0;
+  list.forEach(t => {
+    const m = String((t && t.id) || "").match(/(\d+)/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+  return `T${String(maxNum + 1).padStart(2, "0")}`;
+}
+
+function getSortedClassesForMapping(academicYear) {
+  const classes = [...(getClassesForYear(academicYear) || [])];
+  const gradeRank = (c) => {
+    const k = normalizeGradeForTeacherMatch((c && (c.grade || c.name || c.id)) || "");
+    const m = k.match(/^grade:(\d+)$/);
+    return m ? parseInt(m[1], 10) : 99;
+  };
+  return classes.sort((a, b) => gradeRank(a) - gradeRank(b));
+}
+
 function renderTeachers() {
   const container = document.getElementById("teachersContentWrap");
   if (!container) return;
 
-  const teachers = state.db.teachers || [];
+  const teachers = (state.db && Array.isArray(state.db.teachers)) ? state.db.teachers.filter(Boolean) : [];
   const femaleTeachers = teachers.filter(t => t.gender === "ស្រី").length;
   const maleTeachers = teachers.length - femaleTeachers;
+  const activeYear = state.activeYear || "២០២៦-២០២៧";
+  const mappedClasses = getSortedClassesForMapping(activeYear);
+
+  // Check duplicate teacher assignments per grade for visual clarity
+  const gradeCounts = {};
+  teachers.forEach(t => {
+    const k = normalizeGradeForTeacherMatch(t.grade || t.classId || "");
+    if (k) gradeCounts[k] = (gradeCounts[k] || 0) + 1;
+  });
+
+  // 1. Class <-> Teacher Mapping Section (តារាងផ្គូផ្គងថ្នាក់រៀន និងគ្រូប្រចាំថ្នាក់)
+  let mappingRowsHtml = "";
+  if (mappedClasses.length === 0) {
+    mappingRowsHtml = `<tr><td colspan="6" style="text-align: center; color: #64748b; padding: 16px;">មិនទាន់មានថ្នាក់រៀនសម្រាប់ឆ្នាំសិក្សា ${escapeHtml(activeYear)} ទេ</td></tr>`;
+  } else {
+    mappedClasses.forEach((cls, idx) => {
+      const info = getHomeroomTeacherInfo(cls, "");
+      const stCount = Array.isArray(cls.students) ? cls.students.length : 0;
+      const clsKey = normalizeGradeForTeacherMatch(cls.grade || cls.name || cls.id);
+      const hasDup = clsKey && (gradeCounts[clsKey] || 0) > 1;
+
+      let statusBadge = "";
+      if (info.source === "teachers" && info.name) {
+        statusBadge = `<span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600;">✓ ភ្ជាប់ពីបញ្ជីគ្រូ</span>`;
+      } else if (info.name) {
+        statusBadge = `<span style="background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600;">ទិន្នន័យចាស់ (Fallback)</span>`;
+      } else {
+        statusBadge = `<span style="background: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600;">មិនទាន់កំណត់</span>`;
+      }
+
+      if (hasDup) {
+        statusBadge += ` <span style="background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 10px; font-size: 10.5px;">មានគ្រូលើសពី១</span>`;
+      }
+
+      const selectedTeacherId = info.teacherRecord ? info.teacherRecord.id : "";
+      const selectOptions = [
+        `<option value="">-- មិនទាន់កំណត់ / ដកគ្រូចេញ --</option>`,
+        ...teachers.map(t => {
+          const isSel = t.id === selectedTeacherId ? "selected" : "";
+          const curAssigned = t.grade ? ` (បច្ចុប្បន្ន: ${t.grade})` : " (មិនទាន់កាន់ថ្នាក់)";
+          return `<option value="${escapeHtml(t.id)}" ${isSel}>${escapeHtml(t.name)} — ${escapeHtml(t.gender || "ប្រុស")}${escapeHtml(curAssigned)}</option>`;
+        })
+      ].join("");
+
+      const quickActionBtn = info.teacherRecord
+        ? `<button type="button" class="action-icon-btn" onclick="openEditTeacherModal('${escapeHtml(info.teacherRecord.id)}')" title="កែប្រែព័ត៌មានគ្រូ"><i class="fa fa-edit"></i></button>`
+        : `<button type="button" class="action-icon-btn" onclick="openAddTeacherModal('${escapeHtml(cls.grade || "")}')" title="បន្ថែមគ្រូសម្រាប់ថ្នាក់នេះ"><i class="fa fa-user-plus"></i></button>`;
+
+      mappingRowsHtml += `
+        <tr>
+          <td>${idx + 1}</td>
+          <td style="font-weight: 700; color: #1e3a8a; text-align: left; padding-left: 10px;">
+            ${escapeHtml(cls.grade || cls.name || cls.id)}
+            <span style="font-size: 11px; color: #64748b; font-weight: 500;">(${stCount} នាក់)</span>
+          </td>
+          <td class="text-left" style="font-weight: 700; color: #0f172a;">
+            ${info.name ? `${escapeHtml(info.title)} ${escapeHtml(info.name)}` : '<span style="color:#94a3b8; font-weight:500;">មិនទាន់កំណត់គ្រូប្រចាំថ្នាក់</span>'}
+          </td>
+          <td>${statusBadge}</td>
+          <td>${escapeHtml(info.phone || "-")}</td>
+          <td class="action-col no-print" style="min-width: 245px;">
+            <div style="display: flex; align-items: center; gap: 6px; justify-content: center;">
+              <select class="form-control teacher-class-assign-select" data-class-id="${escapeHtml(cls.id)}" style="font-size: 12px; padding: 4px 8px; height: auto;" onchange="assignTeacherToClassFromPanel('${escapeHtml(cls.id)}', this.value)">
+                ${selectOptions}
+              </select>
+              ${quickActionBtn}
+            </div>
+          </td>
+        </tr>
+      `;
+    });
+  }
 
   let html = `
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 16px; margin-bottom: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+        <div>
+          <h3 style="font-size: 15px; font-weight: 700; color: #1e3a8a; margin: 0;">
+            <i class="fa-solid fa-link" style="color: #2563eb;"></i> តារាងផ្គូផ្គង ថ្នាក់រៀន ⇄ គ្រូប្រចាំថ្នាក់ (ឆ្នាំសិក្សា ${escapeHtml(activeYear)})
+          </h3>
+          <p style="font-size: 12px; color: #475569; margin: 4px 0 0 0;">
+            កំណត់ ឬកែប្រែគ្រូប្រចាំថ្នាក់នៅទីនេះ ដើម្បីឱ្យគ្រប់ផ្ទាំង និងគ្រប់របាយការណ៍ក្នុងប្រព័ន្ធបង្ហាញឈ្មោះគ្រូដូចគ្នាដោយស្វ័យប្រវត្តិ (រក្សាទិន្នន័យសិស្ស ពិន្ទុ និងវត្តមាននៅដដែល)។
+          </p>
+        </div>
+      </div>
+      <div style="overflow-x: auto;">
+        <table class="official-table" id="teacherClassMappingTable" style="font-size: 12.5px; background: #fff;">
+          <thead>
+            <tr>
+              <th style="width: 40px;">ល.រ</th>
+              <th>ថ្នាក់រៀន</th>
+              <th>គ្រូប្រចាំថ្នាក់បច្ចុប្បន្ន</th>
+              <th style="width: 150px;">ស្ថានភាពតភ្ជាប់</th>
+              <th style="width: 120px;">លេខទូរសព្ទ</th>
+              <th class="action-col no-print" style="min-width: 245px;">ជ្រើសរើស / ផ្លាស់ប្ដូរគ្រូ</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${mappingRowsHtml}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
       <div>
-        <h3 style="font-size: 16px; font-weight: 700; color: var(--primary);">
+        <h3 style="font-size: 16px; font-weight: 700; color: var(--primary); margin: 0;">
           បញ្ជីរាយនាមបុគ្គលិកអប់រំ និងគ្រូបង្រៀន
         </h3>
-        <p style="font-size: 12px; color: #64748b;">
+        <p style="font-size: 12px; color: #64748b; margin-top: 4px;">
           ចំនួនសរុប <strong>${teachers.length}</strong> នាក់ (ស្រី <strong>${femaleTeachers}</strong> នាក់, ប្រុស <strong>${maleTeachers}</strong> នាក់)
         </p>
       </div>
-      <div>
+      <div class="no-print">
         <button class="btn btn-sm btn-primary" onclick="openAddTeacherModal()">
           <i class="fa fa-user-plus"></i> បន្ថែមគ្រូថ្មី
         </button>
       </div>
     </div>
 
-    <table class="official-table" style="font-size: 12.5px;">
+    <table class="official-table" id="teacherDirectoryTable" style="font-size: 12.5px;">
       <thead>
         <tr>
           <th style="width: 40px;">ល.រ</th>
@@ -8908,21 +9257,34 @@ function renderTeachers() {
   `;
 
   teachers.forEach((t, idx) => {
+    const managed = getClassesManagedByTeacher(t, activeYear);
+    let assignedClassHtml = "";
+    if (managed.length > 0) {
+      assignedClassHtml = managed.map(c => {
+        const sc = Array.isArray(c.students) ? c.students.length : 0;
+        return `<span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fde68a; padding:2px 9px; border-radius:12px; font-weight:700; font-size:11.5px; margin:1px;">${escapeHtml(c.grade)} (${sc} នាក់)</span>`;
+      }).join(" ");
+    } else if (t.grade && String(t.grade).trim()) {
+      assignedClassHtml = `<span style="color: #b45309; font-weight: 600;">${escapeHtml(t.grade)}</span>`;
+    } else {
+      assignedClassHtml = `<span style="color: #94a3b8; font-style: italic;">គ្មានថ្នាក់ (រដ្ឋបាល)</span>`;
+    }
+
     html += `
       <tr>
         <td>${idx + 1}</td>
-        <td class="text-left" style="font-weight: 700; color: #1e3a8a;">${t.name}</td>
+        <td class="text-left" style="font-weight: 700; color: #1e3a8a;">${escapeHtml(t.name)}</td>
         <td>${t.gender === "ស្រី" ? '<span class="gender-badge female">ស្រី</span>' : '<span class="gender-badge male">ប្រុស</span>'}</td>
-        <td style="font-weight: 600;">${t.position}</td>
-        <td style="color: #b45309; font-weight: 600;">${t.grade || "-"}</td>
-        <td>${t.phone || "-"}</td>
-        <td style="font-size: 11px;">${t.email || "-"}</td>
+        <td style="font-weight: 600;">${escapeHtml(t.position || "គ្រូបង្រៀន")}</td>
+        <td>${assignedClassHtml}</td>
+        <td>${escapeHtml(t.phone || "-")}</td>
+        <td style="font-size: 11px;">${escapeHtml(t.email || "-")}</td>
         <td class="action-col no-print">
           <div class="action-btn-group">
-            <button class="action-icon-btn" onclick="openEditTeacherModal('${t.id}')" title="កែប្រែ">
+            <button class="action-icon-btn" onclick="openEditTeacherModal('${escapeHtml(t.id)}')" title="កែប្រែ">
               <i class="fa fa-edit"></i>
             </button>
-            <button class="action-icon-btn delete" onclick="deleteTeacher('${t.id}')" title="លុប">
+            <button class="action-icon-btn delete" onclick="deleteTeacher('${escapeHtml(t.id)}')" title="លុប">
               <i class="fa fa-trash"></i>
             </button>
           </div>
@@ -8933,26 +9295,151 @@ function renderTeachers() {
 
   html += `</tbody></table>`;
   container.innerHTML = html;
-  initMovableApproval('movableApprovalBlockMonthly', 'monthly');
-
-  // Smoothly scroll active day pill into center view
-  try {
-    const activePill = container.querySelector(".att-day-pill.active");
-    if (activePill && typeof activePill.scrollIntoView === "function") {
-      activePill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    }
-  } catch(e) {}
 }
 
-function openAddTeacherModal() {
+function populateTeacherGradeSelect(selectedGrade = "", editingTeacherId = "") {
+  const select = document.getElementById("formTeacherGrade");
+  if (!select) return;
+
+  const activeYear = state.activeYear || "២០២៦-២០២៧";
+  const yearClasses = getSortedClassesForMapping(activeYear);
+  const allClasses = (state.db && Array.isArray(state.db.classes)) ? state.db.classes : [];
+  const seenKeys = new Set();
+  const gradeOptions = [];
+
+  [...yearClasses, ...allClasses].forEach(c => {
+    if (!c || !c.grade) return;
+    const key = normalizeGradeForTeacherMatch(c.grade);
+    if (key && !seenKeys.has(key)) {
+      seenKeys.add(key);
+      gradeOptions.push({ grade: c.grade, classObj: c });
+    }
+  });
+
+  // Fallback standard grades if classes list is empty
+  if (gradeOptions.length === 0) {
+    ["ថ្នាក់មត្តេយ្យ", "ថ្នាក់ទី១", "ថ្នាក់ទី២", "ថ្នាក់ទី៣", "ថ្នាក់ទី៤", "ថ្នាក់ទី៥", "ថ្នាក់ទី៦"].forEach(g => {
+      gradeOptions.push({ grade: g, classObj: null });
+    });
+  }
+
+  const selKey = normalizeGradeForTeacherMatch(selectedGrade);
+  if (selectedGrade && selKey && !seenKeys.has(selKey)) {
+    gradeOptions.push({ grade: selectedGrade, classObj: null });
+  }
+
+  select.innerHTML = `<option value="">-- គ្មានថ្នាក់ទទួលបន្ទុក (រដ្ឋបាល/ផ្សេងៗ) --</option>`;
+  gradeOptions.forEach(item => {
+    const opt = document.createElement("option");
+    opt.value = item.grade;
+    const key = normalizeGradeForTeacherMatch(item.grade);
+    const holder = findTeacherRecordForClass(item.grade);
+    let holderNote = "";
+    if (holder && holder.id !== editingTeacherId) {
+      holderNote = ` (បច្ចុប្បន្ន: ${holder.name})`;
+    } else if (holder && holder.id === editingTeacherId) {
+      holderNote = " (ថ្នាក់បច្ចុប្បន្ន)";
+    }
+    opt.textContent = `${item.grade}${holderNote}`;
+    if (selKey && key === selKey) {
+      opt.selected = true;
+    }
+    select.appendChild(opt);
+  });
+
+  if (!selKey) {
+    select.value = "";
+  }
+  updateTeacherGradeHint();
+}
+
+function updateTeacherGradeHint() {
+  const hint = document.getElementById("teacherGradeAssignHint");
+  const select = document.getElementById("formTeacherGrade");
+  const tId = (document.getElementById("teacherEditId") && document.getElementById("teacherEditId").value) || "";
+  if (!hint || !select) return;
+
+  const val = select.value.trim();
+  if (!val) {
+    hint.innerHTML = `<span style="color:#64748b;">បុគ្គលិកនេះនឹងមិនត្រូវបានភ្ជាប់ជាគ្រូប្រចាំថ្នាក់ណាមួយទេ។</span>`;
+    return;
+  }
+  const holder = findTeacherRecordForClass(val);
+  if (holder && holder.id !== tId) {
+    hint.innerHTML = `<span style="color:#b45309;"><i class="fa fa-circle-info"></i> ថ្នាក់ «${escapeHtml(val)}» បច្ចុប្បន្នកំពុងកាន់ដោយ <strong>${escapeHtml(holder.name)}</strong> — ការរក្សាទុកនឹងផ្ទេរថ្នាក់នេះមកគ្រូនេះវិញ។</span>`;
+  } else {
+    hint.innerHTML = `<span style="color:#15803d;"><i class="fa fa-circle-check"></i> ឈ្មោះគ្រូប្រចាំថ្នាក់សម្រាប់ «${escapeHtml(val)}» នឹងធ្វើបច្ចុប្បន្នភាពលើគ្រប់របាយការណ៍ទាំងអស់។</span>`;
+  }
+}
+window.updateTeacherGradeHint = updateTeacherGradeHint;
+
+function assignTeacherToClassFromPanel(classId, teacherId) {
+  if (!state || !state.db) return;
+  const teachers = Array.isArray(state.db.teachers) ? state.db.teachers : (state.db.teachers = []);
+  const cls = (state.db.classes || []).find(c => c && c.id === classId);
+  if (!cls) return;
+
+  const clsKey = normalizeGradeForTeacherMatch(cls.grade || cls.name || cls.id);
+  const affectedKeys = [cls.id];
+  if (clsKey) affectedKeys.push(clsKey);
+  const clearedTeacherNamesMap = {};
+
+  // Clear previous teacher holder(s) of this class/grade so mapping stays clean 1-to-1
+  teachers.forEach(t => {
+    if (!t) return;
+    const tKey = normalizeGradeForTeacherMatch(t.grade || t.classId || "");
+    if ((t.classId && t.classId === cls.id) || (clsKey && tKey === clsKey)) {
+      if (!teacherId || t.id !== teacherId) {
+        clearedTeacherNamesMap[cls.id] = t.name;
+        if (clsKey) clearedTeacherNamesMap[clsKey] = t.name;
+        t.grade = "";
+        t.classId = "";
+      }
+    }
+  });
+
+  if (teacherId) {
+    const selectedTeacher = teachers.find(t => t && t.id === teacherId);
+    if (selectedTeacher) {
+      const oldGradeKey = normalizeGradeForTeacherMatch(selectedTeacher.grade || selectedTeacher.classId || "");
+      if (oldGradeKey && oldGradeKey !== clsKey) {
+        affectedKeys.push(oldGradeKey);
+        if (selectedTeacher.classId) affectedKeys.push(selectedTeacher.classId);
+        clearedTeacherNamesMap[oldGradeKey] = selectedTeacher.name;
+        if (selectedTeacher.classId) clearedTeacherNamesMap[selectedTeacher.classId] = selectedTeacher.name;
+      }
+      selectedTeacher.grade = cls.grade || "";
+      selectedTeacher.classId = cls.id;
+    }
+  }
+
+  saveDatabase({ section: "teachers" });
+  syncTeacherAssignmentsToClasses(affectedKeys, clearedTeacherNamesMap);
+
+  if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
+    try { window.authSystem.syncTeachers(); } catch (e) {}
+  }
+  updateClassSelectOptions();
+  renderTeachers();
+  renderDashboard();
+  if (state.activeTab === "classes") renderClasses();
+  if (typeof showToast === "function") {
+    showToast("✓ បានផ្គូផ្គងគ្រូប្រចាំថ្នាក់ដោយជោគជ័យ!", "success");
+  }
+}
+window.assignTeacherToClassFromPanel = assignTeacherToClassFromPanel;
+
+function openAddTeacherModal(presetGrade = "") {
   document.getElementById("teacherModalTitle").innerText = "បន្ថែមគ្រូបង្រៀនថ្មី";
   document.getElementById("teacherEditId").value = "";
   document.getElementById("formTeacherName").value = "";
   document.getElementById("formTeacherGender").value = "ស្រី";
   document.getElementById("formTeacherPosition").value = "គ្រូបង្រៀន";
-  document.getElementById("formTeacherGrade").value = "ថ្នាក់ទី១";
   document.getElementById("formTeacherPhone").value = "";
   document.getElementById("formTeacherEmail").value = "";
+
+  const defaultGrade = (typeof presetGrade === "string" && presetGrade.trim()) ? presetGrade.trim() : "";
+  populateTeacherGradeSelect(defaultGrade, "");
 
   document.getElementById("teacherModalOverlay").classList.add("active");
 }
@@ -8964,11 +9451,12 @@ function openEditTeacherModal(tId) {
   document.getElementById("teacherModalTitle").innerText = `កែប្រែព័ត៌មានគ្រូ: ${t.name}`;
   document.getElementById("teacherEditId").value = t.id;
   document.getElementById("formTeacherName").value = t.name;
-  document.getElementById("formTeacherGender").value = t.gender;
-  document.getElementById("formTeacherPosition").value = t.position;
-  document.getElementById("formTeacherGrade").value = t.grade || "";
+  document.getElementById("formTeacherGender").value = t.gender || "ប្រុស";
+  document.getElementById("formTeacherPosition").value = t.position || "គ្រូបង្រៀន";
   document.getElementById("formTeacherPhone").value = t.phone || "";
   document.getElementById("formTeacherEmail").value = t.email || "";
+
+  populateTeacherGradeSelect(t.grade || "", t.id);
 
   document.getElementById("teacherModalOverlay").classList.add("active");
 }
@@ -8979,52 +9467,108 @@ function closeTeacherModal() {
 
 function saveTeacherForm() {
   const tId = document.getElementById("teacherEditId").value;
-  const name = document.getElementById("formTeacherName").value.trim();
+  const name = document.getElementById("formTeacherName").value.trim().replace(/\s+/g, " ");
   if (!name) {
     alert("សូមបញ្ចូលឈ្មោះគ្រូបង្រៀន!");
     return;
   }
 
+  state.db.teachers = Array.isArray(state.db.teachers) ? state.db.teachers : [];
+  const selectedGrade = (document.getElementById("formTeacherGrade").value || "").trim();
+  const targetGradeKey = normalizeGradeForTeacherMatch(selectedGrade);
+  const resolvedCls = selectedGrade ? resolveClassObjectForTeacher(selectedGrade) : null;
+
+  // Check if another teacher is currently assigned to the selected grade
+  const conflictingTeacher = targetGradeKey
+    ? state.db.teachers.find(x => x && x.id !== tId && normalizeGradeForTeacherMatch(x.grade || x.classId || "") === targetGradeKey)
+    : null;
+
+  if (conflictingTeacher) {
+    const okTransfer = confirm(`ថ្នាក់ «${selectedGrade}» បច្ចុប្បន្នទទួលបន្ទុកដោយ «${conflictingTeacher.name}»។\nតើអ្នកចង់ផ្ទេរថ្នាក់នេះមកឱ្យ «${name}» ជំនួសវិញមែនទេ?`);
+    if (!okTransfer) return;
+    conflictingTeacher.grade = "";
+    conflictingTeacher.classId = "";
+  }
+
   const teacherObj = {
     name: name,
     gender: document.getElementById("formTeacherGender").value,
-    position: document.getElementById("formTeacherPosition").value,
-    grade: document.getElementById("formTeacherGrade").value,
+    position: document.getElementById("formTeacherPosition").value.trim() || "គ្រូបង្រៀន",
+    grade: selectedGrade,
+    classId: resolvedCls ? resolvedCls.id : "",
     phone: document.getElementById("formTeacherPhone").value.trim(),
     email: document.getElementById("formTeacherEmail").value.trim()
   };
 
+  const affectedKeys = [];
+  const clearedTeacherNamesMap = {};
+  if (targetGradeKey) affectedKeys.push(targetGradeKey);
+  if (resolvedCls && resolvedCls.id) affectedKeys.push(resolvedCls.id);
+
   if (tId) {
-    const idx = state.db.teachers.findIndex(x => x.id === tId);
+    const idx = state.db.teachers.findIndex(x => x && x.id === tId);
     if (idx !== -1) {
-      state.db.teachers[idx] = { ...state.db.teachers[idx], ...teacherObj };
+      const prevTeacher = state.db.teachers[idx];
+      const prevKey = normalizeGradeForTeacherMatch((prevTeacher && (prevTeacher.grade || prevTeacher.classId)) || "");
+      if (prevKey && prevKey !== targetGradeKey) {
+        affectedKeys.push(prevKey);
+        if (prevTeacher.classId) affectedKeys.push(prevTeacher.classId);
+        clearedTeacherNamesMap[prevKey] = prevTeacher.name;
+        if (prevTeacher.classId) clearedTeacherNamesMap[prevTeacher.classId] = prevTeacher.name;
+      }
+      state.db.teachers[idx] = { ...prevTeacher, ...teacherObj };
     }
   } else {
-    teacherObj.id = `T${state.db.teachers.length + 1}`;
+    teacherObj.id = getNextTeacherId(state.db.teachers);
     state.db.teachers.push(teacherObj);
   }
 
   saveDatabase({ section: 'teachers' });
+  syncTeacherAssignmentsToClasses(affectedKeys, clearedTeacherNamesMap);
+
   closeTeacherModal();
+  if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
+    try { window.authSystem.syncTeachers(); } catch (e) {}
+  }
+  updateClassSelectOptions();
   renderTeachers();
   renderDashboard();
-  if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
-    window.authSystem.syncTeachers();
+  if (state.activeTab === "classes") renderClasses();
+  if (typeof showToast === "function") {
+    showToast(`✓ បានរក្សាទុកព័ត៌មានគ្រូ «${name}» ដោយជោគជ័យ!`, "success");
   }
 }
 
 function deleteTeacher(tId) {
-  const t = (state.db.teachers || []).find(x => x.id === tId);
+  const t = (state.db.teachers || []).find(x => x && x.id === tId);
   if (!t) return;
 
-  if (confirm(`តើអ្នកពិតជាចង់លុបគ្រូ "${t.name}" មែនឬទេ?`)) {
-    state.db.teachers = state.db.teachers.filter(x => x.id !== tId);
+  if (confirm(`តើអ្នកពិតជាចង់លុបគ្រូ "${t.name}" មែនឬទេ?\n(ទិន្នន័យសិស្ស ពិន្ទុ និងវត្តមានក្នុងថ្នាក់នឹងរក្សាទុកដដែល)`)) {
+    const prevKey = normalizeGradeForTeacherMatch(t.grade || t.classId || "");
+    const affectedKeys = [];
+    const clearedTeacherNamesMap = {};
+    if (prevKey) {
+      affectedKeys.push(prevKey);
+      clearedTeacherNamesMap[prevKey] = t.name;
+    }
+    if (t.classId) {
+      affectedKeys.push(t.classId);
+      clearedTeacherNamesMap[t.classId] = t.name;
+    }
+
+    state.db.teachers = (state.db.teachers || []).filter(x => x && x.id !== tId);
     saveDatabase({ section: 'teachers' });
+    if (affectedKeys.length > 0) {
+      syncTeacherAssignmentsToClasses(affectedKeys, clearedTeacherNamesMap);
+    }
+
+    if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
+      try { window.authSystem.syncTeachers(); } catch (e) {}
+    }
+    updateClassSelectOptions();
     renderTeachers();
     renderDashboard();
-    if (window.authSystem && typeof window.authSystem.syncTeachers === "function") {
-      window.authSystem.syncTeachers();
-    }
+    if (state.activeTab === "classes") renderClasses();
   }
 }
 
@@ -9540,7 +10084,7 @@ function renderYearlyAttendance() {
           <div class="yearly-sign-col right">
             <div class="yearly-sign-role">គ្រូប្រចាំថ្នាក់</div>
             <div class="yearly-sign-space"></div>
-            <div class="yearly-teacher-name">${currentClass.teacher || "លី មករា"}</div>
+            <div class="yearly-teacher-name">${escapeHtml(getHomeroomTeacherName(currentClass, "លី មករា"))}</div>
           </div>
         </div>
       </div>
@@ -9660,7 +10204,7 @@ function exportYearlyAttendanceExcel() {
   let csv = "\uFEFF"; // UTF-8 BOM
   csv += "មន្ទីរអប់រំ យុវជន និងកីឡា រាជធានី/ខេត្ត តាកែវ - ការិយាល័យអប់រំ យុវជន និងកីឡា ស្រុកព្រៃកប្បាស - សាលាបឋមសិក្សា បាន្លួង\n";
   csv += `តារាងស្រង់អវត្តមានសិស្ស ឆ្នាំសិក្សា ${academicYear}\n`;
-  csv += `ថ្នាក់៖ ${currentClass.grade} | គ្រូប្រចាំថ្នាក់៖ ${currentClass.teacher}\n\n`;
+  csv += `ថ្នាក់៖ ${currentClass.grade} | គ្រូប្រចាំថ្នាក់៖ ${getHomeroomTeacherName(currentClass, "")}\n\n`;
 
   // Headers with separate គោត្តនាម and នាម
   let h1 = ["ល.រ", "គោត្តនាម", "នាម", "ភេទ"];
@@ -9786,10 +10330,9 @@ window.saveAnnualRankDate = saveAnnualRankDate;
 function saveAnnualTeacherName(val) {
   const currentClass = getActiveClass();
   if (!currentClass) return;
-  const clean = (val || "").trim();
+  const clean = (val || "").trim().replace(/\s+/g, " ");
   if (clean) {
-    currentClass.teacher = clean;
-    saveDatabase({ classId: currentClass.id, paths: ['teacher'] });
+    syncInlineClassTeacherName(currentClass.id, clean);
     if (typeof showToast === 'function') {
       showToast("✓ បានរក្សាទុកឈ្មោះគ្រូបន្ទុកថ្នាក់ដោយជោគជ័យ!", "success");
     }
@@ -10188,7 +10731,7 @@ function renderAnnualRanks() {
   const solarDirector = savedDates.solarDirector || "បាន្លួង ថ្ងៃទី ២៣ ខែ តុលា ឆ្នាំ ២០២៣";
   const lunarTeacher = savedDates.lunarTeacher || "ថ្ងៃ ចន្ទ ៩ កើត ខែ អស្សុជ ឆ្នាំ ថោះ បញ្ចស័ក ព.ស ២៥៦៧";
   const solarTeacher = savedDates.solarTeacher || "បាន្លួង ថ្ងៃទី ២៣ ខែ តុលា ឆ្នាំ ២០២៣";
-  const teacherVal = currentClass.teacher || "ផន ច័ន្ទតារា";
+  const teacherVal = getHomeroomTeacherName(currentClass, "ផន ច័ន្ទតារា");
 
   function pad2(num) {
     return String(num).padStart(2, '0');
@@ -11528,7 +12071,7 @@ function buildTraineeStudentHtml(currentClass, s, isAllMode = false, classRankMa
   const studentGender = s.gender || "ប្រុស";
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
   const schoolName = (state.db && state.db.schoolInfo && state.db.schoolInfo.name) ? state.db.schoolInfo.name : "សាលាបឋមសិក្សា បាន្លួង";
-  const teacherName = currentClass.teacher || "ផន ច័ន្ទតារា";
+  const teacherName = getHomeroomTeacherName(currentClass, "ផន ច័ន្ទតារា");
   const cleanGrade = getCleanStudyBookGrade(currentClass.grade || "ថ្នាក់ទី ៣");
 
   const numVal = parseInt(cleanGrade, 10);
@@ -12204,7 +12747,7 @@ function renderSemesterExtract() {
 
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៥-២០២៦";
   const schoolName = (state.db && state.db.schoolInfo && state.db.schoolInfo.name) ? state.db.schoolInfo.name : "សាលាបឋមសិក្សា បាន្លួង";
-  const teacherName = currentClass.teacher || "ផន ច័ន្ទតារា";
+  const teacherName = getHomeroomTeacherName(currentClass, "ផន ច័ន្ទតារា");
 
   function pad2(num) {
     return String(num).padStart(2, '0');
@@ -13062,7 +13605,7 @@ function renderMonthlyReport() {
   const students = currentClass.students || [];
   const totalStudents = students.length || (baseData ? baseData.total : 35);
   const femaleStudents = students.length ? students.filter(s => s.gender === "ស្រី").length : (baseData ? baseData.female : 18);
-  const teacherName = currentClass.teacher || (baseData ? baseData.teacher : "ផន ច័ន្ទតារា");
+  const teacherName = getHomeroomTeacherName(currentClass, (baseData ? baseData.teacher : "ផន ច័ន្ទតារា"));
   const classNameDisplay = classGradeKey;
   const classCodeFormatted = classNameDisplay.includes("ថ្នាក់") ? classNameDisplay : `ថ្នាក់ទី ${classNameDisplay}`;
 
@@ -13295,7 +13838,7 @@ function renderMonthlyReport() {
   // 6. Signatures & Date
   const currentYearDisplay = (currentClass.academicYear && currentClass.academicYear.split('-')[0]) || "២០២៦";
   const reportDate = saved.reportDate || `ធ្វើនៅថ្ងៃទី ២៥ ខែ ${monthKey} ឆ្នាំ ${currentYearDisplay}`;
-  const teacherNameDisplay = saved.teacherName || currentClass.teacher || (baseData ? baseData.teacher : "ផន ច័ន្ទតារា");
+  const teacherNameDisplay = getHomeroomTeacherName(currentClass, saved.teacherName || (baseData ? baseData.teacher : "ផន ច័ន្ទតារា"));
 
   // Build the complete HTML
   container.innerHTML = `
@@ -13531,6 +14074,9 @@ function renderMonthlyReport() {
 function saveMonthlyReportField(elem, classId, monthKey, fieldKey) {
   const val = elem.innerText.trim();
   saveMonthlyReportData(classId, monthKey, fieldKey, val);
+  if (fieldKey === "teacherName" && val) {
+    syncInlineClassTeacherName(classId, val);
+  }
 }
 
 function resetMonthlyReportDefaults() {
@@ -14275,7 +14821,7 @@ function renderClasses() {
     const q = classesFilterQuery.toLowerCase().trim();
     displayClasses = classes.filter(c => {
       const gName = (c.grade || c.name || "").toLowerCase();
-      const tName = (c.teacher || "").toLowerCase();
+      const tName = getHomeroomTeacherName(c, "").toLowerCase();
       return gName.includes(q) || tName.includes(q);
     });
   }
@@ -14305,12 +14851,13 @@ function renderClasses() {
     const fRatio = stTotal > 0 ? ((stFemale / stTotal) * 100).toFixed(0) : 0;
     const mRatio = stTotal > 0 ? (100 - fRatio) : 0;
 
-    // Teacher & credential details
+    // Teacher & credential details (resolved via Single Source of Truth)
     const authAcc = authUsers.find(u => u.grade === cls.grade || u.classId === cls.id);
-    const teacherName = cls.teacher || (authAcc ? authAcc.teacher : "មិនទាន់កំណត់");
-    const tRec = (state && state.db && Array.isArray(state.db.teachers)) ? state.db.teachers.find(t => t.name === teacherName || t.grade === cls.grade) : null;
-    const isFemale = (tRec && tRec.gender === "ស្រី") || (cls.gender === "ស្រី") || (authAcc && (authAcc.gender === "ស្រី" || authAcc.title === "អ្នកគ្រូ"));
-    const teacherTitle = isFemale ? "អ្នកគ្រូ" : "លោកគ្រូ";
+    const tInfo = getHomeroomTeacherInfo(cls, "មិនទាន់កំណត់");
+    const teacherName = tInfo.name || "មិនទាន់កំណត់";
+    const tRec = tInfo.teacherRecord;
+    const isFemale = tInfo.gender === "ស្រី";
+    const teacherTitle = tInfo.title;
     const password = authAcc ? authAcc.password : "";
 
     // Generate QR Login URL
@@ -14493,7 +15040,7 @@ function openClassAttendance(clsId) {
 function buildClassroomBadgeHtml(cls) {
   const authUsers = (window.authSystem && window.authSystem.USERS) ? window.authSystem.USERS : [];
   const authAcc = authUsers.find(u => u.grade === cls.grade || u.classId === cls.id);
-  const teacherName = cls.teacher || (authAcc ? authAcc.teacher : "មិនទាន់កំណត់");
+  const teacherName = getHomeroomTeacherName(cls, "មិនទាន់កំណត់");
   const password = authAcc ? authAcc.password : "";
 
   const stList = cls.students || [];
@@ -14657,7 +15204,7 @@ function exportClassesSummaryExcel() {
     const fRatio = stTotal > 0 ? ((stFemale / stTotal) * 100).toFixed(1) + "%" : "0%";
 
     const authAcc = authUsers.find(u => u.grade === cls.grade || u.classId === cls.id);
-    const teacherName = cls.teacher || (authAcc ? authAcc.teacher : "");
+    const teacherName = getHomeroomTeacherName(cls, "");
     const password = authAcc ? authAcc.password : "";
 
     return [
@@ -14732,9 +15279,12 @@ function downloadClassQRCode(clsId) {
     return;
   }
 
-  const isFemale = authAcc && (authAcc.gender === "ស្រី" || authAcc.title === "អ្នកគ្រូ");
+  const tInfo = (cls.id === "admin")
+    ? { name: cls.teacher, gender: "ប្រុស", title: "លោក" }
+    : getHomeroomTeacherInfo(cls, "គ្រូប្រចាំថ្នាក់");
+  const isFemale = tInfo.gender === "ស្រី";
   const teacherTitle = isFemale ? "អ្នកគ្រូ" : "លោកគ្រូ";
-  const teacherName = cls.teacher || (authAcc ? authAcc.teacher : "គ្រូប្រចាំថ្នាក់");
+  const teacherName = tInfo.name || "គ្រូប្រចាំថ្នាក់";
   const password = authAcc ? authAcc.password : "";
   const gradeName = cls.grade || cls.name || "ថ្នាក់រៀន";
 

@@ -159,7 +159,18 @@
   // Load custom passwords right away
   loadCustomPasswords();
 
-  // Synchronize auth users with teachers from Teacher Management (ផ្ទាំងគ្រប់គ្រងគ្រូបង្រៀន)
+  // Synchronize auth users with teachers from Teacher Management (Single Source of Truth)
+  function _fallbackNormalizeGrade(raw) {
+    let s = String(raw || "").normalize("NFC");
+    const khDigits = "០១២៣៤៥៦៧៨៩";
+    s = s.replace(/[០-៩]/g, ch => String(khDigits.indexOf(ch)));
+    s = s.replace(/[\u200B-\u200D\u2060\uFEFF\s]+/g, "").toLowerCase();
+    if (!s || s === "-" || s === "គ្មាន" || s === "មិនកំណត់") return "";
+    if (s === "k" || s === "kindergarten" || s === "cls_មត្តេយ្យ1" || /^.*មត្តេយ្យ1?$/.test(s)) return "grade:0";
+    const m = s.match(/^(?:cls_(?:20\d{2}_)?)?(?:ថ្នាក់ទី|ថ្នាក់|grade|g)?0*([1-6])$/);
+    return m ? `grade:${m[1]}` : s;
+  }
+
   function syncTeachersWithAuth() {
     let teachers = [];
     if (window.state && window.state.db && Array.isArray(window.state.db.teachers)) {
@@ -170,37 +181,73 @@
 
     loadCustomPasswords();
 
-    if (teachers && teachers.length > 0) {
-      AUTH_USERS.forEach(user => {
-        if (user.isAdmin) {
-          user.teacher = "នាយកសាលា ឬ បណ្ណារក្ស";
-          user.roleKh = "នាយក ឬ បណ្ណារក្ស";
-          user.badge = "Admin (នាយក / បណ្ណារក្ស)";
-          user.label = "គណៈគ្រប់គ្រង Admin (នាយកសាលា ឬ បណ្ណារក្ស)";
-          return;
-        }
+    const normFn = (typeof window.normalizeGradeForTeacherMatch === "function")
+      ? window.normalizeGradeForTeacherMatch
+      : _fallbackNormalizeGrade;
 
-        // Find teacher in teachers database
-        const found = teachers.find(t => {
-          if (!t.grade) return false;
-          const tg = t.grade.trim();
-          const ug = (user.grade || "").trim();
-          return tg === ug || tg.includes(ug) || ug.includes(tg);
-        });
+    AUTH_USERS.forEach(user => {
+      if (user.isAdmin) {
+        user.teacher = "នាយកសាលា ឬ បណ្ណារក្ស";
+        user.roleKh = "នាយក ឬ បណ្ណារក្ស";
+        user.badge = "Admin (នាយក / បណ្ណារក្ស)";
+        user.label = "គណៈគ្រប់គ្រង Admin (នាយកសាលា ឬ បណ្ណារក្ស)";
+        return;
+      }
 
-        if (found) {
-          const isFemale = found.gender === "ស្រី";
-          const title = isFemale ? "អ្នកគ្រូ" : "លោកគ្រូ";
-          user.teacher = found.name;
-          user.gender = found.gender || (isFemale ? "ស្រី" : "ប្រុស");
-          user.title = title;
-          user.label = `${user.grade} (${title} ${found.name})`;
-          user.badge = `${title} ${found.name}`;
-        }
+      if (typeof window.getHomeroomTeacherInfo === "function") {
+        const info = window.getHomeroomTeacherInfo(user.classId || user.grade, "មិនទាន់កំណត់");
+        const resolvedName = info.name || "មិនទាន់កំណត់";
+        const isFemale = info.gender === "ស្រី";
+        const title = info.title || (isFemale ? "អ្នកគ្រូ" : "លោកគ្រូ");
+        user.teacher = resolvedName;
+        user.gender = info.gender || (isFemale ? "ស្រី" : "ប្រុស");
+        user.title = title;
+        user.label = `${user.grade} (${title} ${resolvedName})`;
+        user.badge = `${title} ${resolvedName}`;
+        return;
+      }
+
+      const ugKey = normFn(user.grade || user.classId || "");
+      const found = (teachers || []).find(t => {
+        if (!t) return false;
+        if (t.classId && user.classId && t.classId === user.classId) return true;
+        const tgKey = normFn(t.grade || t.classId || "");
+        return !!(tgKey && ugKey && tgKey === ugKey);
       });
+
+      if (found) {
+        const isFemale = found.gender === "ស្រី";
+        const title = isFemale ? "អ្នកគ្រូ" : "លោកគ្រូ";
+        user.teacher = found.name;
+        user.gender = found.gender || (isFemale ? "ស្រី" : "ប្រុស");
+        user.title = title;
+        user.label = `${user.grade} (${title} ${found.name})`;
+        user.badge = `${title} ${found.name}`;
+      } else {
+        // Fallback to matching class record teacher before falling back to unassigned
+        const classes = (window.state && window.state.db && Array.isArray(window.state.db.classes)) ? window.state.db.classes : [];
+        const matchedCls = classes.find(c => c && (c.id === user.classId || normFn(c.grade || "") === ugKey));
+        const fallbackName = (matchedCls && matchedCls.teacher && String(matchedCls.teacher).trim()) || "មិនទាន់កំណត់";
+        const isFemale = user.gender === "ស្រី";
+        const title = isFemale ? "អ្នកគ្រូ" : "លោកគ្រូ";
+        user.teacher = fallbackName;
+        user.title = title;
+        user.label = `${user.grade} (${title} ${fallbackName})`;
+        user.badge = `${title} ${fallbackName}`;
+      }
+    });
+
+    if (currentUser && !currentUser.isAdmin) {
+      const freshUser = AUTH_USERS.find(u => u.id === currentUser.id);
+      if (freshUser) {
+        Object.assign(currentUser, freshUser, { isAdmin: freshUser.role === "admin" });
+      }
     }
 
     updateLoginSelectOptions();
+    if (currentUser) {
+      updateAuthUI();
+    }
   }
 
   function updateLoginSelectOptions() {

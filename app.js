@@ -4268,17 +4268,6 @@ function renderDailyAttendance() {
       `;
     }
 
-    const headerThuToggleBtn = isSelectedThu
-      ? `<button type="button" id="btnHeaderThursdayToggle" class="btn ${isExtraHol ? 'btn-thu-toggle-off' : 'btn-thu-toggle-study'}" onclick="toggleThursdayHoliday('${dateStr}')" title="${isExtraHol ? 'ថ្ងៃព្រហស្បតិ៍នេះកំពុងឈប់សម្រាក (x) — ចុចដើម្បីប្ដូរមក «រៀន» វិញ' : 'ថ្ងៃព្រហស្បតិ៍នេះកំពុងរៀន — ចុចដើម្បីប្ដូរជា «ឈប់សម្រាក (x)»'}">
-           <i class="fa-solid ${isExtraHol ? 'fa-calendar-xmark' : 'fa-chalkboard-user'}" style="font-size: 14px;"></i>
-           ${isExtraHol ? 'ថ្ងៃព្រហស្បតិ៍៖ ឈប់សម្រាក (x)' : 'ថ្ងៃព្រហស្បតិ៍៖ រៀន'}
-         </button>`
-      : "";
-
-    const headerExtraToggleBtn = `<button type="button" id="btnHeaderDailyHolidayMode" class="btn btn-action-outline ${isPickMode ? 'btn-extra-holiday-active' : ''}" onclick="toggleDailyHolidayPickMode()" title="បើក/បិទ Mode កំណត់ថ្ងៃឈប់សម្រាកបន្ថែម (x) រួចចុចលើក្រឡាថ្ងៃ 1..31">
-      <i class="fa-solid ${isPickMode ? 'fa-toggle-on' : 'fa-calendar-xmark'}" style="color: ${isPickMode ? '#c2410c' : '#ea580c'}; font-size: 14px;"></i> ${isPickMode ? 'កំពុងបើក៖ កំណត់ថ្ងៃឈប់ (x) ✓' : 'កំណត់ថ្ងៃឈប់ (x)'}
-    </button>`;
-
     let html = `
       <!-- Official Print Header (Visible strictly in print) -->
       <div class="daily-print-header" style="display: none;">
@@ -4302,7 +4291,7 @@ function renderDailyAttendance() {
         </div>
       </div>
 
-      <!-- Header Meta & Clean Live Stats -->
+      <!-- Header Meta (Top action toolbar lives in #subpane-attendance_daily .filter-toolbar) -->
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
         <div>
           <h3 style="font-size: 16px; font-weight: 700; color: var(--primary); margin: 0;">
@@ -4311,31 +4300,6 @@ function renderDailyAttendance() {
           <p style="font-size: 12px; color: #64748b; margin-top: 4px;">
             គ្រូប្រចាំថ្នាក់: <strong>${escapeHtml(getHomeroomTeacherName(currentClass, "-"))}</strong> | ឆ្នាំសិក្សា: <strong>${currentClass.academicYear}</strong> | កាលបរិច្ឆេទ: <code>${dateStr}</code>
           </p>
-        </div>
-        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;" class="no-print">
-          <button type="button" class="btn btn-action-save" onclick="saveDailyAttendanceExplicit()" title="រក្សាទុកវត្តមាន និងបញ្ជូនចូលវត្តមានប្រចាំខែ">
-            <i class="fa-solid fa-floppy-disk" style="font-size: 14px;"></i> រក្សាទុកវត្តមាន
-          </button>
-          ${headerThuToggleBtn}
-          <button type="button" class="btn btn-action-outline" onclick="markAllDailyPresent()" title="កំណត់សិស្សទាំងអស់ក្នុងថ្នាក់ជា «វត្តមាន» ដោយស្វ័យប្រវត្តិ">
-            <i class="fa-solid fa-check-double" style="color: #16a34a; font-size: 14px;"></i> វត្តមានទាំងអស់
-          </button>
-          <button type="button" class="btn btn-action-outline" onclick="switchTab('attendance_monthly')" title="មើលតារាងវត្តមានប្រចាំខែ">
-            <i class="fa-solid fa-calendar-days" style="color: #2563eb; font-size: 14px;"></i> មើលវត្តមានប្រចាំខែ
-          </button>
-          <button type="button" class="btn btn-action-amber" onclick="printDailyAttendance()" title="បោះពុម្ពបញ្ជីវត្តមានប្រចាំថ្ងៃ">
-            <i class="fa-solid fa-print" style="font-size: 14px;"></i> បោះពុម្ព
-          </button>
-          <button type="button" class="btn btn-action-danger" onclick="clearDailyAttendanceData()" title="សម្អាតទិន្នន័យវត្តមានប្រចាំថ្ងៃនេះ">
-            <i class="fa-solid fa-trash-can" style="color: #dc2626; font-size: 14px;"></i> សម្អាតទិន្នន័យ
-          </button>
-          <button type="button" class="btn btn-action-undo" onclick="undoDailyAttendanceData()" title="ត្រឡប់ទិន្នន័យវត្តមានប្រចាំថ្ងៃមកវិញ">
-            <i class="fa-solid fa-rotate-left" style="color: #4338ca; font-size: 14px;"></i> ត្រឡប់មកវិញ (Undo)
-          </button>
-          ${headerExtraToggleBtn}
-          <button type="button" class="btn btn-action-outline" onclick="openExtraHolidayPickerModal()" title="បើកប្រតិទិនជ្រើសថ្ងៃឈប់សម្រាកបន្ថែម (x) ក្នុងខែ">
-            <i class="fa-solid fa-calendar-week" style="color: #d97706; font-size: 14px;"></i> រើសថ្ងៃឈប់ (x)
-          </button>
         </div>
       </div>
 

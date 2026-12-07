@@ -25,7 +25,7 @@ jobs:
 
       - name: Verify no secret or .env files are committed
         run: |
-          if git ls-files | grep -E '(^|/)\.env($|\.)|\.(key|pem)$|serviceAccount|firebase-adminsdk'; then
+          if git ls-files | grep -v -E '(^|/)\.env\.example$' | grep -E '(^|/)\.env($|\.)|\.(key|pem)$|serviceAccount|firebase-adminsdk'; then
             echo "ERROR: Secret or .env file found in tracked git files!"
             exit 1
           fi
@@ -44,16 +44,25 @@ jobs:
   deploy-cloudflare-pages:
     name: Deploy to Cloudflare Pages
     needs: build-and-verify
-    if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      - name: Check Cloudflare deploy credentials
+        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
+        run: |
+          echo "Skipping Cloudflare Pages deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in GitHub Secrets."
+
       - name: Download built dist artifact
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: actions/download-artifact@v4
         with:
           name: banloung-web-dist
           path: dist/
 
       - name: Publish dist/ to Cloudflare Pages
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -6,8 +6,8 @@ Write-Host "=====================================================" -ForegroundCo
 Write-Host "  Ban Loung School App - Safe Version Stamp & Deploy" -ForegroundColor Cyan
 Write-Host "=====================================================" -ForegroundColor Cyan
 
-# 1. Verify no .env or secret files are tracked
-$trackedSecrets = git ls-files | Select-String -Pattern '(^|/)\.env($|\.)|\.(key|pem)$|serviceAccount|firebase-adminsdk'
+# 1. Verify no .env or secret files are tracked (allow *.env.example templates)
+$trackedSecrets = git ls-files | Where-Object { $_ -notmatch '(^|/)\.env\.example$' } | Select-String -Pattern '(^|/)\.env($|\.)|\.(key|pem)$|serviceAccount|firebase-adminsdk'
 if ($trackedSecrets) {
     Write-Error "ABORTED: Secret or .env file is tracked in git! Remove it before pushing."
     exit 1

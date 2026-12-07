@@ -3454,20 +3454,6 @@ function buildExtraHolidayScope(currentClass, dateStr, extraPaths = []) {
 }
 
 function syncDailyExtraHolidayToolbarButton(currentClass, year, month, day) {
-  const btn = document.getElementById("btnToggleExtraHolidayDaily");
-  if (btn) {
-    const isPick = !!state.holidayPickMode;
-    btn.disabled = false;
-    btn.classList.toggle("btn-extra-holiday-active", isPick);
-    if (isPick) {
-      btn.title = "កំពុងបើក Mode កំណត់ថ្ងៃឈប់ (x) — ចុចលើក្រឡាថ្ងៃណាមួយដើម្បីដាក់/ដក x (ចុចម្ដងទៀតដើម្បីបិទ Mode)";
-      btn.innerHTML = `<i class="fa-solid fa-toggle-on" style="color: #c2410c; font-size: 14px;"></i> កំពុងបើក៖ កំណត់ថ្ងៃឈប់ (x) ✓`;
-    } else {
-      btn.title = "បើក Mode កំណត់ថ្ងៃឈប់សម្រាកបន្ថែម (x) រួចចុចលើក្រឡាថ្ងៃណាមួយក្នុងខែ";
-      btn.innerHTML = `<i class="fa-solid fa-calendar-xmark" style="color: #ea580c; font-size: 14px;"></i> កំណត់ថ្ងៃឈប់ (x)`;
-    }
-  }
-
   const thuBtn = document.getElementById("btnTopToolbarThursdayToggle");
   if (thuBtn) {
     const builtIn = getBuiltInOffDayInfo(year, month, day, currentClass);

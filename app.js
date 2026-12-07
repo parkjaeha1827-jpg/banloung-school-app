@@ -23,6 +23,9 @@ const state = {
   activeAttendanceDate: _initDateStr,
   activeAttendanceMonth: _initMonth,
   activeAttendanceYear: _initYear,
+  holidayPickMode: false,
+  extraHolidayPickerYear: null,
+  extraHolidayPickerMonth: null,
   activeScorePeriod: "ប្រចាំខែ",
   activeTraineeStudentNum: null,
   activeTraineePrintMode: "single",
@@ -54,6 +57,7 @@ function initBanLoungApp() {
 
   // 1. Immediately start real-time system clock (so time is always ticking)
   try { initLiveClock(); } catch(e) { console.error("initLiveClock error:", e); }
+  try { initAppVersionAutoUpdater(); } catch(e) { console.error("initAppVersionAutoUpdater error:", e); }
 
   // 2. Load database with self-healing validation
   loadDatabase();
@@ -246,6 +250,16 @@ function normalizeSchoolDatabase(db) {
     if (!c.monthlyDates || typeof c.monthlyDates !== "object") {
       c.monthlyDates = {};
     }
+    if (!c.extraHolidays || typeof c.extraHolidays !== "object" || Array.isArray(c.extraHolidays)) {
+      c.extraHolidays = {};
+    } else {
+      Object.keys(c.extraHolidays).forEach(dk => {
+        const val = c.extraHolidays[dk];
+        if (!val || (typeof val === "object" && val.isHoliday === false)) {
+          delete c.extraHolidays[dk];
+        }
+      });
+    }
     c.totalStudents = c.students.length;
     c.femaleStudents = c.students.filter(s => s.gender === "ស្រី").length;
     c.maleStudents = c.totalStudents - c.femaleStudents;
@@ -368,6 +382,7 @@ function normalizeSchoolDatabase(db) {
         students: [],
         attendanceRecords: {},
         monthlyDates: {},
+        extraHolidays: {},
         solarDate: "បាន្លួង  ថ្ងៃទី  ០៨  ខែ វិច្ឆិកា ឆ្នាំ ២០២៧"
       });
     });
@@ -3370,6 +3385,326 @@ function escapeHtml(str) {
 }
 
 /**
+ * Helpers: Extra Holidays per Class/Date ("x") keeping Sundays & National Holidays ("X") untouched
+ */
+function parseYmdDateParts(dateStr) {
+  if (!dateStr || typeof dateStr !== "string") return null;
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return null;
+  const year = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10);
+  const day = parseInt(parts[2], 10);
+  if (!year || !month || !day) return null;
+  return { year, month, day };
+}
+
+function getBuiltInOffDayInfo(year, month, day) {
+  const dateObj = new Date(year, month - 1, day);
+  const isSunday = dateObj.getDay() === 0;
+  const holName = (typeof getHolidayName === "function") ? getHolidayName(year, month, day) : null;
+  const isBuiltInOff = isSunday || !!holName;
+  const reason = holName || (isSunday ? "ថ្ងៃអាទិត្យ" : null);
+  return { isSunday, holName, isBuiltInOff, reason };
+}
+
+function getExtraHolidayName(currentClass, dateStr) {
+  if (!currentClass || !currentClass.extraHolidays || !dateStr) return null;
+  const entry = currentClass.extraHolidays[dateStr];
+  if (!entry) return null;
+  if (typeof entry === "object") {
+    if (entry.isHoliday === false || entry.enabled === false) return null;
+    const txt = String(entry.reason || entry.label || "").trim();
+    return txt || "ថ្ងៃឈប់សម្រាកបន្ថែម";
+  }
+  if (entry === true) return "ថ្ងៃឈប់សម្រាកបន្ថែម";
+  if (typeof entry === "string") return entry.trim() || "ថ្ងៃឈប់សម្រាកបន្ថែម";
+  return null;
+}
+
+function buildExtraHolidayScope(currentClass, dateStr, extraPaths = []) {
+  const paths = [];
+  if (dateStr) paths.push(`extraHolidays/${dateStr}`);
+  const monthPrefix = dateStr ? dateStr.substring(0, 7) : null;
+  const students = (currentClass && currentClass.students) ? currentClass.students : [];
+  students.forEach((_, sIdx) => {
+    if (monthPrefix) paths.push(`students/${sIdx}/monthlyAttendance/${monthPrefix}`);
+    paths.push(`students/${sIdx}/attendance`);
+  });
+  paths.push("clearedYearly");
+  if (Array.isArray(extraPaths)) {
+    extraPaths.forEach(p => {
+      if (p && !paths.includes(p)) paths.push(p);
+    });
+  }
+  return { classId: currentClass.id, paths, immediate: true };
+}
+
+function syncDailyExtraHolidayToolbarButton(currentClass, year, month, day) {
+  const btn = document.getElementById("btnToggleExtraHolidayDaily");
+  if (!btn) return;
+  const isPick = !!state.holidayPickMode;
+  btn.disabled = false;
+  btn.classList.toggle("btn-extra-holiday-active", isPick);
+  if (isPick) {
+    btn.title = "កំពុងបើក Mode កំណត់ថ្ងៃឈប់ (x) — ចុចលើក្រឡាថ្ងៃណាមួយដើម្បីដាក់/ដក x (ចុចម្ដងទៀតដើម្បីបិទ Mode)";
+    btn.innerHTML = `<i class="fa-solid fa-toggle-on" style="color: #c2410c; font-size: 14px;"></i> កំពុងបើក៖ កំណត់ថ្ងៃឈប់ (x) ✓`;
+  } else {
+    btn.title = "បើក Mode កំណត់ថ្ងៃឈប់សម្រាកបន្ថែម (x) រួចចុចលើក្រឡាថ្ងៃណាមួយក្នុងខែ";
+    btn.innerHTML = `<i class="fa-solid fa-calendar-xmark" style="color: #ea580c; font-size: 14px;"></i> កំណត់ថ្ងៃឈប់ (x)`;
+  }
+}
+
+function setExtraHolidayForDate(dateStr, makeHoliday, reasonText = "") {
+  const currentClass = getActiveClass();
+  if (!currentClass) {
+    alert("សូមជ្រើសរើសថ្នាក់រៀនជាមុនសិន!");
+    return false;
+  }
+  const parts = parseYmdDateParts(dateStr);
+  if (!parts) return false;
+  const { year, month, day } = parts;
+  const monthName = KHMER_MONTH_NAMES[month - 1] || "";
+
+  const builtIn = getBuiltInOffDayInfo(year, month, day);
+  if (builtIn.isBuiltInOff) {
+    showAttendanceToast(`ថ្ងៃទី ${day} ខែ ${monthName} ជា «${builtIn.reason}» (ថ្ងៃឈប់សម្រាកមានស្រាប់ X) — មិនប៉ះពាល់ទេ។`, "info");
+    return false;
+  }
+
+  currentClass.extraHolidays = (currentClass.extraHolidays && typeof currentClass.extraHolidays === "object" && !Array.isArray(currentClass.extraHolidays))
+    ? currentClass.extraHolidays
+    : {};
+
+  if (makeHoliday) {
+    const cleanReason = String(reasonText || "").trim() || "ថ្ងៃឈប់សម្រាកបន្ថែម";
+    currentClass.extraHolidays[dateStr] = {
+      isHoliday: true,
+      reason: cleanReason,
+      savedAt: new Date().toISOString()
+    };
+  } else {
+    // Temporarily assign null so pending sync emits atomic delete even offline
+    currentClass.extraHolidays[dateStr] = null;
+  }
+
+  currentClass.clearedYearly = false;
+  syncMonthlyAttendanceForClass(currentClass, dateStr);
+  saveDatabase(buildExtraHolidayScope(currentClass, dateStr));
+
+  if (!makeHoliday) {
+    delete currentClass.extraHolidays[dateStr];
+    try {
+      localStorage.setItem("banloung_school_db", JSON.stringify(state.db));
+    } catch (e) { }
+  }
+
+  renderDailyAttendance();
+  if (typeof renderMonthlyAttendance === "function") {
+    renderMonthlyAttendance();
+  }
+  if (typeof renderYearlyAttendance === "function") {
+    renderYearlyAttendance();
+  }
+  const pickerModal = document.getElementById("extraHolidayPickerModal");
+  if (pickerModal && pickerModal.classList.contains("active")) {
+    renderExtraHolidayPickerBody();
+  }
+
+  if (makeHoliday) {
+    showAttendanceToast(`x បានកំណត់ថ្ងៃទី ${day} ខែ ${monthName} ឆ្នាំ ${year} ជា «ថ្ងៃឈប់សម្រាកបន្ថែម (x)» រួចរាល់!`, "success");
+  } else {
+    showAttendanceToast(`✓ បានដក «ថ្ងៃឈប់សម្រាកបន្ថែម (x)» ថ្ងៃទី ${day} ខែ ${monthName} ឆ្នាំ ${year} ចេញវិញរួចរាល់!`, "info");
+  }
+  return true;
+}
+
+function toggleExtraHoliday(dateStr) {
+  const currentClass = getActiveClass();
+  if (!currentClass || !dateStr) return false;
+  const currentlyExtra = !!getExtraHolidayName(currentClass, dateStr);
+  return setExtraHolidayForDate(dateStr, !currentlyExtra);
+}
+
+function toggleCurrentDailyExtraHoliday() {
+  const pickerEl = document.getElementById("attDatePicker");
+  const pickerVal = pickerEl && /^\d{4}-\d{2}-\d{2}$/.test(pickerEl.value) ? pickerEl.value : "";
+  const dateStr = pickerVal || state.activeAttendanceDate || (typeof getTodayDateString === "function" ? getTodayDateString() : _initDateStr);
+  state.activeAttendanceDate = dateStr;
+  const parts = parseYmdDateParts(dateStr);
+  if (parts) {
+    const builtIn = getBuiltInOffDayInfo(parts.year, parts.month, parts.day);
+    if (builtIn.isBuiltInOff) {
+      openExtraHolidayPickerModal();
+      showAttendanceToast(`ថ្ងៃទី ${parts.day} ជា «${builtIn.reason}» (X) — សូមជ្រើសថ្ងៃផ្សេងក្នុងប្រតិទិនដើម្បីដាក់/ដក (x)។`, "info");
+      return false;
+    }
+  }
+  return toggleExtraHoliday(dateStr);
+}
+
+function toggleDailyHolidayPickMode() {
+  state.holidayPickMode = !state.holidayPickMode;
+  renderDailyAttendance();
+  if (state.holidayPickMode) {
+    showAttendanceToast('📌 កំពុងបើក Mode ជ្រើសថ្ងៃឈប់ (x) — ចុចលើប្រអប់លេខថ្ងៃ 1..31 ដើម្បីដាក់ ឬដកសញ្ញា "x"', "info");
+  } else {
+    showAttendanceToast("✓ បានបិទ Mode ជ្រើសថ្ងៃឈប់ (x) — ត្រឡប់ទៅការមើលវត្តមានធម្មតា។", "info");
+  }
+}
+
+function onDailyDayPillClick(d) {
+  const parts = parseYmdDateParts(state.activeAttendanceDate) || {
+    year: state.activeAttendanceYear || 2026,
+    month: state.activeAttendanceMonth || 11,
+    day: d
+  };
+  const dKey = `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  if (state.holidayPickMode) {
+    return toggleExtraHoliday(dKey);
+  }
+  selectDailyAttendanceDay(d);
+}
+
+function updateExtraHolidayReason(dateStr, reasonText) {
+  const currentClass = getActiveClass();
+  if (!currentClass || !dateStr) return;
+  if (!getExtraHolidayName(currentClass, dateStr)) return;
+  const cleanReason = String(reasonText || "").trim() || "ថ្ងៃឈប់សម្រាកបន្ថែម";
+  const cur = currentClass.extraHolidays[dateStr];
+  if (typeof cur === "object" && cur !== null) {
+    cur.reason = cleanReason;
+    cur.savedAt = new Date().toISOString();
+  } else {
+    currentClass.extraHolidays[dateStr] = {
+      isHoliday: true,
+      reason: cleanReason,
+      savedAt: new Date().toISOString()
+    };
+  }
+  saveDatabase({ classId: currentClass.id, paths: [`extraHolidays/${dateStr}`] });
+  if (typeof renderMonthlyAttendance === "function") {
+    renderMonthlyAttendance();
+  }
+  const bannerNote = document.getElementById("dailyExtraHolidayTitleText");
+  if (bannerNote) {
+    bannerNote.textContent = cleanReason;
+  }
+}
+
+function renderExtraHolidayPickerBody() {
+  const body = document.getElementById("extraHolidayPickerBody");
+  const currentClass = getActiveClass();
+  if (!body || !currentClass) return;
+
+  const activeParts = parseYmdDateParts(state.activeAttendanceDate) || {
+    year: state.activeAttendanceYear || 2026,
+    month: state.activeAttendanceMonth || 11,
+    day: 1
+  };
+  const year = state.extraHolidayPickerYear || activeParts.year;
+  const month = state.extraHolidayPickerMonth || activeParts.month;
+  const monthName = KHMER_MONTH_NAMES[month - 1] || "";
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const firstDow = new Date(year, month - 1, 1).getDay(); // 0=Sun..6=Sat
+  const weekHeaders = ["អាទិត្យ", "ចន្ទ", "អង្គារ", "ពុធ", "ព្រហស្បតិ៍", "សុក្រ", "សៅរ៍"];
+
+  let extraCount = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dk = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const bi = getBuiltInOffDayInfo(year, month, d);
+    if (!bi.isBuiltInOff && getExtraHolidayName(currentClass, dk)) extraCount++;
+  }
+
+  let gridHtml = weekHeaders.map(w => `<div class="extra-hol-weekday">${w}</div>`).join("");
+  for (let empty = 0; empty < firstDow; empty++) {
+    gridHtml += `<div></div>`;
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dk = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const bi = getBuiltInOffDayInfo(year, month, d);
+    const extraReason = !bi.isBuiltInOff ? getExtraHolidayName(currentClass, dk) : null;
+    if (bi.isBuiltInOff) {
+      gridHtml += `
+        <button type="button" class="extra-hol-tile is-builtin" disabled title="${escapeHtml(bi.reason)} (ថ្ងៃឈប់សម្រាកមានស្រាប់)">
+          <span class="extra-hol-tile-num">${d}</span>
+          <span class="extra-hol-tile-mark">X (ឈប់)</span>
+        </button>
+      `;
+    } else if (extraReason) {
+      gridHtml += `
+        <button type="button" class="extra-hol-tile is-extra" onclick="toggleExtraHoliday('${dk}')" title="${escapeHtml(extraReason)} — ចុចដើម្បីដកសញ្ញា (x) ចេញ">
+          <span class="extra-hol-tile-num">${d}</span>
+          <span class="extra-hol-tile-mark">x ឈប់បន្ថែម</span>
+        </button>
+      `;
+    } else {
+      gridHtml += `
+        <button type="button" class="extra-hol-tile" onclick="toggleExtraHoliday('${dk}')" title="ចុចដើម្បីដាក់ថ្ងៃទី ${d} ជាថ្ងៃឈប់សម្រាកបន្ថែម (x)">
+          <span class="extra-hol-tile-num">${d}</span>
+          <span class="extra-hol-tile-mark">ថ្ងៃរៀន</span>
+        </button>
+      `;
+    }
+  }
+
+  body.innerHTML = `
+    <div style="font-size: 13px; color: #334155; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+      <div>ថ្នាក់៖ <strong>${escapeHtml(currentClass.grade)}</strong></div>
+      <div style="display: flex; align-items: center; gap: 6px;">
+        <button type="button" class="btn btn-sm btn-action-outline" onclick="shiftExtraHolidayPickerMonth(-1)" title="ខែមុន"><i class="fa-solid fa-chevron-left"></i></button>
+        <strong style="min-width: 120px; text-align: center; color: var(--primary);">ខែ ${monthName} ${year}</strong>
+        <button type="button" class="btn btn-sm btn-action-outline" onclick="shiftExtraHolidayPickerMonth(1)" title="ខែបន្ទាប់"><i class="fa-solid fa-chevron-right"></i></button>
+      </div>
+      <div>ថ្ងៃឈប់សម្រាកបន្ថែម (x)៖ <strong style="color: #c2410c;">${extraCount} ថ្ងៃ</strong></div>
+    </div>
+    <p style="font-size: 12px; color: #64748b; margin-bottom: 8px;">
+      ចុចលើថ្ងៃណាមួយដើម្បីដាក់ ឬដកសញ្ញា <strong>"x"</strong> (ថ្ងៃឈប់សម្រាកបន្ថែម)។ ថ្ងៃអាទិត្យ និងថ្ងៃបុណ្យជាតិ (<strong>X</strong>) ត្រូវបានរក្សាទុកដដែលដោយស្វ័យប្រវត្តិ។
+    </p>
+    <div class="extra-hol-grid">${gridHtml}</div>
+  `;
+}
+
+function shiftExtraHolidayPickerMonth(delta) {
+  const activeParts = parseYmdDateParts(state.activeAttendanceDate) || {
+    year: state.activeAttendanceYear || 2026,
+    month: state.activeAttendanceMonth || 11,
+    day: 1
+  };
+  let y = state.extraHolidayPickerYear || activeParts.year;
+  let m = (state.extraHolidayPickerMonth || activeParts.month) + delta;
+  if (m < 1) { m = 12; y -= 1; }
+  if (m > 12) { m = 1; y += 1; }
+  state.extraHolidayPickerYear = y;
+  state.extraHolidayPickerMonth = m;
+  renderExtraHolidayPickerBody();
+}
+
+function openExtraHolidayPickerModal() {
+  const modal = document.getElementById("extraHolidayPickerModal");
+  if (!modal) return;
+  const activeParts = parseYmdDateParts(state.activeAttendanceDate);
+  state.extraHolidayPickerYear = activeParts ? activeParts.year : (state.activeAttendanceYear || 2026);
+  state.extraHolidayPickerMonth = activeParts ? activeParts.month : (state.activeAttendanceMonth || 11);
+  renderExtraHolidayPickerBody();
+  modal.classList.add("active");
+}
+
+function closeExtraHolidayPickerModal() {
+  const modal = document.getElementById("extraHolidayPickerModal");
+  if (modal) modal.classList.remove("active");
+}
+
+window.getExtraHolidayName = getExtraHolidayName;
+window.toggleExtraHoliday = toggleExtraHoliday;
+window.toggleCurrentDailyExtraHoliday = toggleCurrentDailyExtraHoliday;
+window.toggleDailyHolidayPickMode = toggleDailyHolidayPickMode;
+window.onDailyDayPillClick = onDailyDayPillClick;
+window.shiftExtraHolidayPickerMonth = shiftExtraHolidayPickerMonth;
+window.updateExtraHolidayReason = updateExtraHolidayReason;
+window.openExtraHolidayPickerModal = openExtraHolidayPickerModal;
+window.closeExtraHolidayPickerModal = closeExtraHolidayPickerModal;
+
+/**
  * Ensure Default Monthly Attendance (បំពាក់ទិន្នន័យវត្តមានលំនាំដើមសម្រាប់ខែ)
  * ធានាថាក្នុងខែនីមួយៗ ថ្ងៃសិក្សាទាំងអស់មានវត្តមាន (✓) ថ្ងៃអាទិត្យ/បុណ្យជាតិមាន (X)
  */
@@ -3397,9 +3732,9 @@ function ensureDefaultMonthlyAttendance(currentClass, year, month) {
       const dateObj = new Date(year, month - 1, d);
       const isSunday = dateObj.getDay() === 0;
       const holName = getHolidayName(year, month, d);
-      if (isSunday || !!holName) continue; // Skip Sundays and Holidays
-
       const dKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+      if (isSunday || !!holName || !!getExtraHolidayName(currentClass, dKey)) continue; // Skip Sundays, National Holidays, and Extra Holidays
+
       const recMap = {};
 
       students.forEach(s => {
@@ -3435,6 +3770,7 @@ function syncMonthlyAttendanceForClass(currentClass, dateStr) {
     if (currentClass.attendanceRecords) {
       Object.keys(currentClass.attendanceRecords).forEach(dKey => {
         if (dKey.startsWith(monthPrefix)) {
+          if (getExtraHolidayName(currentClass, dKey)) return;
           const rec = currentClass.attendanceRecords[dKey]?.records?.[s.num] ||
                       currentClass.attendanceRecords[dKey]?.records?.[String(s.num)] ||
                       s.dailyAttendance?.[dKey];
@@ -3573,6 +3909,12 @@ function markAllDailyPresent() {
     return;
   }
 
+  if (dateStr && getExtraHolidayName(currentClass, dateStr)) {
+    const okUnmark = confirm(`ថ្ងៃទី ${dateStr} ត្រូវបានកំណត់ជា «ថ្ងៃឈប់សម្រាកបន្ថែម (x)»។\nតើអ្នកចង់ដកថ្ងៃឈប់ (x) ចេញ រួចកំណត់សិស្សទាំងអស់ជា «វត្តមាន (✓)» មែនទេ?`);
+    if (!okUnmark) return;
+    currentClass.extraHolidays[dateStr] = null;
+  }
+
   // Update all students to Present ("P")
   students.forEach(s => {
     s.activeAttDate = dateStr;
@@ -3603,7 +3945,15 @@ function markAllDailyPresent() {
   }
 
   syncMonthlyAttendanceForClass(currentClass, dateStr);
-  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr));
+  const dailyScope = buildDailyAttendanceScope(currentClass, dateStr);
+  if (currentClass.extraHolidays && Object.prototype.hasOwnProperty.call(currentClass.extraHolidays, dateStr) && currentClass.extraHolidays[dateStr] === null) {
+    dailyScope.paths.push(`extraHolidays/${dateStr}`);
+  }
+  saveDatabase(dailyScope);
+  if (currentClass.extraHolidays && currentClass.extraHolidays[dateStr] === null) {
+    delete currentClass.extraHolidays[dateStr];
+    try { localStorage.setItem("banloung_school_db", JSON.stringify(state.db)); } catch (e) { }
+  }
   renderDailyAttendance();
   if (typeof renderMonthlyAttendance === "function") {
     renderMonthlyAttendance();
@@ -3638,6 +3988,20 @@ function saveDailyAttendanceExplicit() {
   if (ySel) ySel.value = String(year);
 
   if (currentClass) currentClass.clearedYearly = false;
+
+  if (getExtraHolidayName(currentClass, dateStr)) {
+    syncMonthlyAttendanceForClass(currentClass, dateStr);
+    saveDatabase(buildExtraHolidayScope(currentClass, dateStr));
+    renderDailyAttendance();
+    if (typeof renderMonthlyAttendance === "function") {
+      renderMonthlyAttendance();
+    }
+    if (typeof renderYearlyAttendance === "function") {
+      renderYearlyAttendance();
+    }
+    showAttendanceToast(`x បានរក្សាទុកថ្ងៃទី ${day} ខែ ${monthName} ឆ្នាំ ${year} ជា «ថ្ងៃឈប់សម្រាកបន្ថែម (x)» និងធ្វើសមកាលកម្មចូល «វត្តមានប្រចាំខែ» រួចរាល់។`, 'success');
+    return;
+  }
 
   // Perform full commit and save
   autoSaveDailyAttendance(currentClass, dateStr);
@@ -3749,10 +4113,15 @@ function renderDailyAttendance() {
       console.warn("ensureDefaultMonthlyAttendance error:", e);
     }
 
-    // Initialize or load attendance records strictly for this date
+    const builtInOff = getBuiltInOffDayInfo(year, month, day);
+    const extraHolReason = !builtInOff.isBuiltInOff ? getExtraHolidayName(currentClass, dateStr) : null;
+    const isExtraHol = !!extraHolReason;
+    syncDailyExtraHolidayToolbarButton(currentClass, year, month, day);
+
+    // Initialize or load attendance records strictly for this date (skip auto-create on off-days)
     currentClass.attendanceRecords = currentClass.attendanceRecords || {};
     let recMap = currentClass.attendanceRecords[dateStr]?.records;
-    if (!recMap) {
+    if (!recMap && !builtInOff.isBuiltInOff && !isExtraHol) {
       recMap = {};
       students.forEach(s => {
         const sDayRec = s.dailyAttendance?.[dateStr];
@@ -3769,42 +4138,53 @@ function renderDailyAttendance() {
       };
     }
 
-    // Count stats strictly for this date
+    // Count stats strictly for this date (extra holiday days count 0 absences and 0 attendance impact)
     let countP = 0, countL = 0, countA = 0;
-    students.forEach(s => {
-      s.activeAttDate = dateStr;
-      const r = (recMap && (recMap[s.num] !== undefined ? recMap[s.num] : (recMap[String(s.num)] !== undefined ? recMap[String(s.num)] : null))) || s.dailyAttendance?.[dateStr];
-      const st = (typeof r === "object" && r !== null) ? (r.status || "P") : (typeof r === "string" ? r : "P");
-      const rz = (typeof r === "object" && r !== null) ? (r.reason || "") : "";
-      s.todayStatus = st;
-      s.todayReason = rz;
+    if (!isExtraHol) {
+      students.forEach(s => {
+        s.activeAttDate = dateStr;
+        const r = (recMap && (recMap[s.num] !== undefined ? recMap[s.num] : (recMap[String(s.num)] !== undefined ? recMap[String(s.num)] : null))) || s.dailyAttendance?.[dateStr];
+        const st = (typeof r === "object" && r !== null) ? (r.status || "P") : (typeof r === "string" ? r : "P");
+        const rz = (typeof r === "object" && r !== null) ? (r.reason || "") : "";
+        s.todayStatus = st;
+        s.todayReason = rz;
 
-      if (st === "P") countP++;
-      else if (st === "L") countL++;
-      else if (st === "A") countA++;
-    });
+        if (st === "P") countP++;
+        else if (st === "L") countL++;
+        else if (st === "A") countA++;
+      });
+    }
 
     const totalStudents = students.length;
-    const attRate = totalStudents > 0 ? Math.round((countP / totalStudents) * 100) : 100;
+    const attRate = isExtraHol ? "-" : (totalStudents > 0 ? Math.round((countP / totalStudents) * 100) : 100);
 
     // Build Day Selector Bar (តាមថ្ងៃនីមួយៗនៃខែ)
     let dayPillsHtml = "";
+    let extraHolidaysInMonthCount = 0;
+    const isPickMode = !!state.holidayPickMode;
     for (let d = 1; d <= daysInMonth; d++) {
       const dObj = new Date(year, month - 1, d);
       const dayOfWeek = dObj.getDay();
       const dayName = KHMER_DAYS_OF_WEEK_SHORT[dayOfWeek];
       const isSun = dayOfWeek === 0;
       const hol = getHolidayName(year, month, d);
-      const isOff = isSun || !!hol;
-      const isActive = d === day;
-      const pillClass = `att-day-pill ${isActive ? 'active' : ''} ${isOff ? 'off-day' : ''}`;
-      const tip = hol ? `${hol} (ថ្ងៃ${dayName})` : (isSun ? `ថ្ងៃអាទិត្យ` : `ថ្ងៃ${dayName}`);
-
+      const isBuiltIn = isSun || !!hol;
       const dKey = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const dExtraReason = !isBuiltIn ? getExtraHolidayName(currentClass, dKey) : null;
+      const isExtra = !!dExtraReason;
+      if (isExtra) extraHolidaysInMonthCount++;
+      const isActive = d === day;
+      const pillClass = `att-day-pill ${isActive ? 'active' : ''} ${isBuiltIn ? 'off-day' : (isExtra ? 'extra-off-day' : '')}`;
+      const tip = isPickMode
+        ? (isBuiltIn ? `${hol || 'ថ្ងៃអាទិត្យ'} (ថ្ងៃឈប់ស្រាប់ X)` : (isExtra ? `ចុចដើម្បីដកថ្ងៃឈប់ (x) ថ្ងៃទី ${d}` : `ចុចដើម្បីកំណត់ថ្ងៃទី ${d} ជាថ្ងៃឈប់បន្ថែម (x)`))
+        : (hol ? `${hol} (ថ្ងៃ${dayName})` : (isSun ? `ថ្ងៃអាទិត្យ` : (isExtra ? `${dExtraReason} (x)` : `ថ្ងៃ${dayName}`)));
+
       const dayRec = currentClass.attendanceRecords?.[dKey]?.records;
       let badgeHtml = "";
-      if (isOff) {
+      if (isBuiltIn) {
         badgeHtml = `<span class="day-name" style="${isActive ? 'color:#ffffff;' : 'color:#dc2626; font-weight:700;'}">X (ឈប់)</span>`;
+      } else if (isExtra) {
+        badgeHtml = `<span class="day-name" style="${isActive ? 'color:#ffffff;' : 'color:#c2410c; font-weight:700;'}">x (ឈប់)</span>`;
       } else {
         let dAbs = 0;
         if (dayRec && typeof dayRec === "object") {
@@ -3821,13 +4201,22 @@ function renderDailyAttendance() {
         }
       }
 
+      const xCornerBtn = !isBuiltIn
+        ? `<button type="button" class="day-pill-x-btn ${isExtra ? 'is-active-x' : ''}" onclick="event.stopPropagation(); toggleExtraHoliday('${dKey}')" title="${isExtra ? 'ចុចដើម្បីដកសញ្ញា (x) ចេញ' : 'ចុចដើម្បីដាក់ថ្ងៃឈប់បន្ថែម (x)'}">x</button>`
+        : "";
+
       dayPillsHtml += `
-        <div class="${pillClass}" onclick="selectDailyAttendanceDay(${d})" title="${tip}">
+        <div class="${pillClass}" onclick="onDailyDayPillClick(${d})" title="${escapeHtml(tip)}">
+          ${xCornerBtn}
           <span class="day-num">${d}</span>
           ${badgeHtml}
         </div>
       `;
     }
+
+    const headerExtraToggleBtn = `<button type="button" id="btnHeaderDailyHolidayMode" class="btn btn-action-outline ${isPickMode ? 'btn-extra-holiday-active' : ''}" onclick="toggleDailyHolidayPickMode()" title="បើក/បិទ Mode កំណត់ថ្ងៃឈប់សម្រាកបន្ថែម (x) រួចចុចលើក្រឡាថ្ងៃ 1..31">
+      <i class="fa-solid ${isPickMode ? 'fa-toggle-on' : 'fa-calendar-xmark'}" style="color: ${isPickMode ? '#c2410c' : '#ea580c'}; font-size: 14px;"></i> ${isPickMode ? 'កំពុងបើក៖ កំណត់ថ្ងៃឈប់ (x) ✓' : 'កំណត់ថ្ងៃឈប់ (x)'}
+    </button>`;
 
     let html = `
       <!-- Official Print Header (Visible strictly in print) -->
@@ -3848,6 +4237,7 @@ function renderDailyAttendance() {
           <div style="font-size: 12px; font-weight: 600; margin-top: 4px; font-family: var(--font-battambang);">
             ថ្នាក់ទី៖ <strong>${currentClass.grade}</strong> | ថ្ងៃទី <strong>${day}</strong> ខែ <strong>${monthName}</strong> ឆ្នាំ <strong>${year}</strong> | ឆ្នាំសិក្សា៖ <strong>${currentClass.academicYear}</strong>
           </div>
+          ${isExtraHol ? `<div style="font-size: 11.5px; font-weight: 700; color: #b45309; margin-top: 4px; font-family: var(--font-battambang);">ស្ថានភាពថ្ងៃ៖ x ${escapeHtml(extraHolReason)} (មិនរៀន — មិនរាប់ជាអវត្តមាន)</div>` : ""}
         </div>
       </div>
 
@@ -3855,13 +4245,13 @@ function renderDailyAttendance() {
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
         <div>
           <h3 style="font-size: 16px; font-weight: 700; color: var(--primary); margin: 0;">
-            វត្តមានប្រចាំថ្ងៃ៖ ${currentClass.grade} (ថ្ងៃទី ${day} ខែ ${monthName} ឆ្នាំ ${year})
+            វត្តមានប្រចាំថ្ងៃ៖ ${currentClass.grade} (ថ្ងៃទី ${day} ខែ ${monthName} ឆ្នាំ ${year}) ${isExtraHol ? '<span style="display:inline-block; background:#ffedd5; color:#9a3412; border:1px solid #fb923c; font-size:12px; padding:1px 8px; border-radius:999px; margin-left:6px;">x ថ្ងៃឈប់សម្រាកបន្ថែម</span>' : ""}
           </h3>
           <p style="font-size: 12px; color: #64748b; margin-top: 4px;">
             គ្រូប្រចាំថ្នាក់: <strong>${escapeHtml(getHomeroomTeacherName(currentClass, "-"))}</strong> | ឆ្នាំសិក្សា: <strong>${currentClass.academicYear}</strong> | កាលបរិច្ឆេទ: <code>${dateStr}</code>
           </p>
         </div>
-        <div style="display: flex; gap: 8px; align-items: center;" class="no-print">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;" class="no-print">
           <button type="button" class="btn btn-action-save" onclick="saveDailyAttendanceExplicit()" title="រក្សាទុកវត្តមាន និងបញ្ជូនចូលវត្តមានប្រចាំខែ">
             <i class="fa-solid fa-floppy-disk" style="font-size: 14px;"></i> រក្សាទុកវត្តមាន
           </button>
@@ -3880,6 +4270,10 @@ function renderDailyAttendance() {
           <button type="button" class="btn btn-action-undo" onclick="undoDailyAttendanceData()" title="ត្រឡប់ទិន្នន័យវត្តមានប្រចាំថ្ងៃមកវិញ">
             <i class="fa-solid fa-rotate-left" style="color: #4338ca; font-size: 14px;"></i> ត្រឡប់មកវិញ (Undo)
           </button>
+          ${headerExtraToggleBtn}
+          <button type="button" class="btn btn-action-outline" onclick="openExtraHolidayPickerModal()" title="បើកប្រតិទិនជ្រើសថ្ងៃឈប់សម្រាកបន្ថែម (x) ក្នុងខែ">
+            <i class="fa-solid fa-calendar-week" style="color: #d97706; font-size: 14px;"></i> រើសថ្ងៃឈប់ (x)
+          </button>
         </div>
       </div>
 
@@ -3897,13 +4291,37 @@ function renderDailyAttendance() {
         <div class="att-stat-pill unexcused">
           <i class="fa fa-circle-xmark" style="color: #dc2626;"></i> ឥតច្បាប់ (A): <strong style="color: #dc2626;">${countA}</strong> នាក់
         </div>
-        <div class="att-stat-pill present" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;">
-          <i class="fa fa-chart-pie"></i> អត្រាវត្តមាន: <strong>${attRate}%</strong>
+        ${isExtraHol
+          ? `<div class="att-stat-pill" style="background: #ffedd5; color: #9a3412; border: 1px solid #fdba74;">
+               <i class="fa-solid fa-calendar-xmark"></i> ថ្ងៃឈប់សម្រាកបន្ថែម: <strong>x (មិនរាប់អវត្តមាន)</strong>
+             </div>`
+          : `<div class="att-stat-pill present" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;">
+               <i class="fa fa-chart-pie"></i> អត្រាវត្តមាន: <strong>${attRate}%</strong>
+             </div>`}
+      </div>
+
+      <!-- Holiday Pick Mode Bar + Quick Day Selector Bar (តាមថ្ងៃនីមួយៗនៃខែ) -->
+      <div class="att-holiday-mode-strip ${isPickMode ? 'is-on' : ''} no-print">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btnDailyHolidayPickMode" class="btn btn-sm ${isPickMode ? 'btn-extra-holiday-active' : 'btn-action-outline'}" onclick="toggleDailyHolidayPickMode()" title="បើក/បិទ របៀបចុចដាក់/ដកថ្ងៃឈប់ (x) ដោយផ្ទាល់លើលេខថ្ងៃ 1..31">
+            <i class="fa-solid ${isPickMode ? 'fa-toggle-on' : 'fa-calendar-xmark'}" style="color: #ea580c; font-size: 14px;"></i>
+            ${isPickMode ? 'កំពុងបើក Mode រើសថ្ងៃឈប់ (x) — ចុចថ្ងៃណាមួយដើម្បីដាក់/ដក (បិទ Mode)' : 'បើក Mode ចុចរើសថ្ងៃឈប់ (x) លើប្រអប់ថ្ងៃ 1..31'}
+          </button>
+          <span style="font-size: 12px; color: #64748b;">
+            ឬចុចអក្សរ <strong style="color: #c2410c;">x</strong> លើប្រអប់ថ្ងៃណាមួយផ្ទាល់
+          </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-size: 12px; color: #9a3412; font-weight: 600;">
+            ថ្ងៃឈប់បន្ថែម (x) ខែនេះ៖ <strong>${extraHolidaysInMonthCount}</strong> ថ្ងៃ
+          </span>
+          <button type="button" class="btn btn-sm btn-action-outline" onclick="openExtraHolidayPickerModal()" title="បើកប្រតិទិនរើសថ្ងៃឈប់ (x)">
+            <i class="fa-solid fa-calendar-week" style="color: #d97706;"></i> ប្រតិទិនរើសថ្ងៃ (x)
+          </button>
         </div>
       </div>
 
-      <!-- Quick Day Selector Bar (តាមថ្ងៃនីមួយៗនៃខែ) -->
-      <div class="att-day-picker-bar no-print">
+      <div class="att-day-picker-bar ${isPickMode ? 'pick-mode-active' : ''} no-print">
         <button type="button" class="att-day-nav-btn" onclick="navigateDailyAttendanceDay(-1)" title="ថ្ងៃមុន">
           <i class="fa-solid fa-chevron-left"></i>
         </button>
@@ -3915,6 +4333,23 @@ function renderDailyAttendance() {
         </button>
       </div>
 
+      ${isExtraHol ? `
+      <!-- Active Extra Holiday Banner -->
+      <div class="daily-extra-holiday-banner">
+        <div>
+          <span style="display:inline-block; background:#ea580c; color:#ffffff; font-weight:700; padding:1px 8px; border-radius:4px; margin-right:6px;">x</span>
+          <strong>ថ្ងៃឈប់សម្រាកបន្ថែម (x)៖</strong>
+          <span id="dailyExtraHolidayTitleText">${escapeHtml(extraHolReason)}</span>
+          <span style="font-size: 11.5px; opacity: 0.9;">— មិនរាប់បញ្ចូលក្នុងការគណនាវត្តមាន/អវត្តមាន និងស្ថិតិសិស្សទេ</span>
+        </div>
+        <div class="no-print" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <input type="text" class="form-control" style="font-size: 11.5px; padding: 3px 8px; width: 200px; background: #fff;" placeholder="មូលហេតុឈប់ (បើមាន)..." value="${escapeHtml(extraHolReason)}" onchange="updateExtraHolidayReason('${dateStr}', this.value)">
+          <button type="button" class="btn btn-sm btn-action-outline btn-extra-holiday-active" onclick="toggleExtraHoliday('${dateStr}')">
+            <i class="fa-solid fa-rotate-left"></i> ដកថ្ងៃឈប់ (x) ចេញ
+          </button>
+        </div>
+      </div>
+      ` : `
       <!-- Info Banner: Attendance Symbol Mapping Pattern (លំនាំសញ្ញាវត្តមាន) -->
       <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 9px 14px; margin-bottom: 14px; font-size: 12.5px; color: #166534; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;" class="no-print">
         <div>
@@ -3922,12 +4357,14 @@ function renderDailyAttendance() {
           <strong>លំនាំសញ្ញាវត្តមានស្វ័យប្រវត្តិ៖</strong>
           រើស <strong>«✓ វត្តមាន»</strong> លោតចេញសញ្ញា <strong><code style="color: #009900; font-weight: 700; font-size: 13.5px; background: #ffffff; padding: 1px 6px; border: 1px solid #86efac; border-radius: 4px;">✓</code></strong> |
           រើស <strong>«P មានច្បាប់»</strong> លោតចេញអក្សរ <strong><code style="color: #d97706; font-weight: 700; font-size: 13.5px; background: #ffffff; padding: 1px 6px; border: 1px solid #fde68a; border-radius: 4px;">P</code></strong> |
-          រើស <strong>«A ឥតច្បាប់»</strong> លោតចេញអក្សរ <strong><code style="color: #c00000; font-weight: 700; font-size: 13.5px; background: #ffffff; padding: 1px 6px; border: 1px solid #fecaca; border-radius: 4px;">A</code></strong> ក្នុងតារាងវត្តមានប្រចាំខែ
+          រើស <strong>«A ឥតច្បាប់»</strong> លោតចេញអក្សរ <strong><code style="color: #c00000; font-weight: 700; font-size: 13.5px; background: #ffffff; padding: 1px 6px; border: 1px solid #fecaca; border-radius: 4px;">A</code></strong> |
+          ថ្ងៃឈប់បន្ថែម <strong><code style="color: #c2410c; font-weight: 700; font-size: 13.5px; background: #fff7ed; padding: 1px 6px; border: 1px solid #fdba74; border-radius: 4px;">x</code></strong>
         </div>
         <div style="font-size: 11.5px; color: #15803d;">
           <i class="fa-solid fa-cloud-arrow-up"></i> សមកាលកម្មស្វ័យប្រវត្តទៅ <strong>វត្តមានប្រចាំខែ</strong>
         </div>
       </div>
+      `}
 
       <!-- Daily Attendance Table -->
       <table class="data-table" style="font-size: 12px;">
@@ -3937,7 +4374,7 @@ function renderDailyAttendance() {
             <th style="width: 75px;">អត្តលេខ</th>
             <th style="text-align: left; min-width: 170px;">គោត្តនាម និង នាម</th>
             <th style="width: 55px;">ភេទ</th>
-            <th style="width: 250px;">ស្ថានភាពវត្តមាន (ចុចរើស)</th>
+            <th style="width: 250px;">${isExtraHol ? 'ស្ថានភាពថ្ងៃ (ឈប់សម្រាក)' : 'ស្ថានភាពវត្តមាន (ចុចរើស)'}</th>
             <th>មូលហេតុ / កំណត់សម្គាល់</th>
           </tr>
         </thead>
@@ -3948,7 +4385,25 @@ function renderDailyAttendance() {
       const status = s.todayStatus || "P";
       const reason = s.todayReason || "";
 
-      html += `
+      if (isExtraHol) {
+        html += `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${s.studentId || "-"}</td>
+          <td class="text-left" style="font-weight: 600;">${s.fullName}</td>
+          <td>${s.gender === "ស្រី" ? '<span class="gender-badge female">ស្រី</span>' : '<span class="gender-badge male">ប្រុស</span>'}</td>
+          <td>
+            <div style="display: flex; justify-content: center;">
+              <span class="att-status-btn extra-holiday" title="${escapeHtml(extraHolReason)} (x)">
+                x ថ្ងៃឈប់សម្រាក (x)
+              </span>
+            </div>
+          </td>
+          <td style="font-size: 11px; color: #9a3412;">${escapeHtml(extraHolReason)}</td>
+        </tr>
+        `;
+      } else {
+        html += `
         <tr>
           <td>${idx + 1}</td>
           <td>${s.studentId || "-"}</td>
@@ -3971,7 +4426,8 @@ function renderDailyAttendance() {
             <input type="text" class="form-control" style="font-size: 11px; padding: 3px 8px;" placeholder="មូលហេតុ (ឧ. ឈឺ, ធុរៈ...)" value="${escapeHtml(reason)}" oninput="setDailyStudentReason(${s.num}, this.value)">
           </td>
         </tr>
-      `;
+        `;
+      }
     });
 
     html += `
@@ -4010,6 +4466,8 @@ function renderDailyAttendance() {
       </div>
     `;
 
+    const prevStripEl = container.querySelector(".att-day-pills-scroll");
+    const prevScrollLeft = prevStripEl ? prevStripEl.scrollLeft : null;
     container.innerHTML = html;
     if (typeof initMovableApproval === "function") {
       try {
@@ -4017,11 +4475,16 @@ function renderDailyAttendance() {
       } catch(e) {}
     }
 
-    // Smoothly scroll active day pill into center view
+    // Preserve horizontal pill scroll when clicking in Holiday Pick Mode; center active pill otherwise
     try {
-      const activePill = container.querySelector(".att-day-pill.active");
-      if (activePill && typeof activePill.scrollIntoView === "function") {
-        activePill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      const newStripEl = container.querySelector(".att-day-pills-scroll");
+      if (state.holidayPickMode && newStripEl && prevScrollLeft !== null) {
+        newStripEl.scrollLeft = prevScrollLeft;
+      } else {
+        const activePill = container.querySelector(".att-day-pill.active");
+        if (activePill && typeof activePill.scrollIntoView === "function") {
+          activePill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+        }
       }
     } catch(e) {}
   } catch (err) {
@@ -4046,6 +4509,10 @@ function setDailyStudentStatus(num, status) {
   if (!currentClass) return;
   const dateStr = state.activeAttendanceDate;
   if (!dateStr) return;
+  if (getExtraHolidayName(currentClass, dateStr)) {
+    showAttendanceToast("ថ្ងៃនេះជា «ថ្ងៃឈប់សម្រាកបន្ថែម (x)» — សូមដកថ្ងៃឈប់ចេញជាមុនសិន បើចង់ចុះវត្តមាន។", "info");
+    return;
+  }
 
   const s = currentClass.students.find(st => st.num === num);
   if (!s) return;
@@ -4098,6 +4565,7 @@ function setDailyStudentReason(num, reason) {
   if (!currentClass) return;
   const dateStr = state.activeAttendanceDate;
   if (!dateStr) return;
+  if (getExtraHolidayName(currentClass, dateStr)) return;
 
   const s = currentClass.students.find(st => st.num === num);
   if (!s) return;
@@ -4161,7 +4629,15 @@ function clearDailyAttendanceData() {
   }
 
   syncMonthlyAttendanceForClass(currentClass, dateStr);
-  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr));
+  const dailyScope = buildDailyAttendanceScope(currentClass, dateStr);
+  if (currentClass.extraHolidays && Object.prototype.hasOwnProperty.call(currentClass.extraHolidays, dateStr) && currentClass.extraHolidays[dateStr] === null) {
+    dailyScope.paths.push(`extraHolidays/${dateStr}`);
+  }
+  saveDatabase(dailyScope);
+  if (currentClass.extraHolidays && currentClass.extraHolidays[dateStr] === null) {
+    delete currentClass.extraHolidays[dateStr];
+    try { localStorage.setItem("banloung_school_db", JSON.stringify(state.db)); } catch (e) { }
+  }
   renderDailyAttendance();
   if (state.activeTab === "attendance_monthly") renderMonthlyAttendance();
   showAttendanceToast(`✓ បានសម្អាតទិន្នន័យវត្តមានថ្ងៃទី ${dateStr} ដោយជោគជ័យ! (អាចចុច Undo ដើម្បីត្រឡប់មកវិញ)`, 'info');
@@ -4211,7 +4687,15 @@ function undoDailyAttendanceData() {
   }
 
   syncMonthlyAttendanceForClass(currentClass, dateStr);
-  saveDatabase(buildDailyAttendanceScope(currentClass, dateStr));
+  const dailyScope = buildDailyAttendanceScope(currentClass, dateStr);
+  if (currentClass.extraHolidays && Object.prototype.hasOwnProperty.call(currentClass.extraHolidays, dateStr) && currentClass.extraHolidays[dateStr] === null) {
+    dailyScope.paths.push(`extraHolidays/${dateStr}`);
+  }
+  saveDatabase(dailyScope);
+  if (currentClass.extraHolidays && currentClass.extraHolidays[dateStr] === null) {
+    delete currentClass.extraHolidays[dateStr];
+    try { localStorage.setItem("banloung_school_db", JSON.stringify(state.db)); } catch (e) { }
+  }
   renderDailyAttendance();
   if (state.activeTab === "attendance_monthly") renderMonthlyAttendance();
   showAttendanceToast(`↩ បានត្រឡប់ទិន្នន័យវត្តមានថ្ងៃទី ${dateStr} មកវិញដោយជោគជ័យ!`, 'success');
@@ -4407,26 +4891,34 @@ function renderMonthlyAttendance() {
   let totalClassExcused = 0;
   let totalClassUnexcused = 0;
 
-  // Track recorded days in this month
+  // Track recorded school days in this month (exclude Sundays, Public Holidays, and Extra Holidays "x")
   const savedDatesInMonth = [];
   if (currentClass.attendanceRecords) {
     Object.keys(currentClass.attendanceRecords).forEach(dKey => {
       if (dKey.startsWith(monthPrefix)) {
-        savedDatesInMonth.push(dKey);
+        const dParts = parseYmdDateParts(dKey);
+        if (dParts && dParts.year === year && dParts.month === month && dParts.day >= 1 && dParts.day <= daysInMonth) {
+          const builtIn = getBuiltInOffDayInfo(year, month, dParts.day);
+          const isExtraHol = !builtIn.isBuiltInOff && !!getExtraHolidayName(currentClass, dKey);
+          if (!builtIn.isBuiltInOff && !isExtraHol) {
+            savedDatesInMonth.push(dKey);
+          }
+        }
       }
     });
   }
 
-  // Calculate school days (excluding Sundays and Holidays)
+  // Calculate school days (excluding Sundays, Public Holidays, and Extra Holidays)
   let schoolDaysInMonth = 0;
   for (let d = 1; d <= daysInMonth; d++) {
     const isSun = new Date(year, month - 1, d).getDay() === 0;
     const isHol = !!getHolidayName(year, month, d);
-    if (!isSun && !isHol) {
+    const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+    const isExtraHol = !isSun && !isHol && !!getExtraHolidayName(currentClass, dateKey);
+    if (!isSun && !isHol && !isExtraHol) {
       schoolDaysInMonth++;
     }
-    const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
-    if (currentClass.attendanceRecords && currentClass.attendanceRecords[dateKey]) {
+    if (currentClass.attendanceRecords && currentClass.attendanceRecords[dateKey] && !isSun && !isHol && !isExtraHol) {
       dailyHasRecords[d] = true;
     }
   }
@@ -4442,11 +4934,25 @@ function renderMonthlyAttendance() {
       const isSunday = dayOfWeek === 0;
       const holName = getHolidayName(year, month, d);
       const isHoliday = !!holName;
-      const isOff = isSunday || isHoliday;
-      const titleTip = holName ? `${holName} (ថ្ងៃ${dayName})` : (isSunday ? `ថ្ងៃអាទិត្យ` : `ថ្ងៃ${dayName}`);
+      const isBuiltInOff = isSunday || isHoliday;
+      const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+      const extraHolReason = !isBuiltInOff ? getExtraHolidayName(currentClass, dateKey) : null;
+      const isExtraOff = !!extraHolReason;
 
-      headerDaysRow1 += `<th style="width: 20px; font-family: var(--font-battambang); ${isOff ? 'color: #c00000; background: #fff1f2;' : ''}" title="${titleTip}">${d}</th>`;
-      headerDaysRow2 += `<th style="width: 20px; font-size: 9px; font-weight: 700; ${isOff ? 'color: #c00000; background: #fff1f2;' : 'color: #0000cc;'}" title="${titleTip}">${dayName}</th>`;
+      if (isBuiltInOff) {
+        const titleTip = holName ? `${holName} (ថ្ងៃ${dayName})` : `ថ្ងៃអាទិត្យ`;
+        headerDaysRow1 += `<th style="width: 20px; font-family: var(--font-battambang); color: #c00000; background: #fff1f2;" title="${escapeHtml(titleTip)}">${d}</th>`;
+        headerDaysRow2 += `<th style="width: 20px; font-size: 9px; font-weight: 700; color: #c00000; background: #fff1f2;" title="${escapeHtml(titleTip)}">${dayName}</th>`;
+      } else {
+        const clickTitle = isExtraOff
+          ? `${extraHolReason} (x) — ចុចដើម្បីដកថ្ងៃឈប់សម្រាកបន្ថែមចេញ`
+          : `ថ្ងៃ${dayName} ទី ${d} — ចុចដើម្បីកំណត់ថ្ងៃឈប់សម្រាកបន្ថែម (x)`;
+        const thCls = `clickable-day-th ${isExtraOff ? 'extra-holiday-th' : ''}`;
+        const style1 = isExtraOff ? 'width: 20px; font-family: var(--font-battambang); color: #c2410c; background: #ffedd5;' : 'width: 20px; font-family: var(--font-battambang);';
+        const style2 = isExtraOff ? 'width: 20px; font-size: 9px; font-weight: 700; color: #c2410c; background: #ffedd5;' : 'width: 20px; font-size: 9px; font-weight: 700; color: #0000cc;';
+        headerDaysRow1 += `<th class="${thCls}" onclick="toggleExtraHoliday('${dateKey}')" style="${style1}" title="${escapeHtml(clickTitle)}">${d}</th>`;
+        headerDaysRow2 += `<th class="${thCls}" onclick="toggleExtraHoliday('${dateKey}')" style="${style2}" title="${escapeHtml(clickTitle)}">${dayName}</th>`;
+      }
     } else {
       headerDaysRow1 += `<th class="day-inactive" style="width: 20px; background: #fafafa; opacity: 0.4;">${d}</th>`;
       headerDaysRow2 += `<th class="day-inactive" style="width: 20px; background: #fafafa;"></th>`;
@@ -4468,9 +4974,12 @@ function renderMonthlyAttendance() {
         const holName = getHolidayName(year, month, d);
         const isHoliday = !!holName;
         const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+        const extraHolReason = !(isSunday || isHoliday) ? getExtraHolidayName(currentClass, dateKey) : null;
 
         if (isSunday || isHoliday) {
           dayCells += `<td class="mark-sunday" title="${holName || 'ថ្ងៃអាទិត្យ'}">X</td>`;
+        } else if (extraHolReason) {
+          dayCells += `<td class="mark-extra-holiday" title="${escapeHtml(extraHolReason)} (x)">x</td>`;
         } else {
           const dayRecord = currentClass.attendanceRecords?.[dateKey]?.records?.[s.num] ||
                             currentClass.attendanceRecords?.[dateKey]?.records?.[String(s.num)] ||
@@ -4537,9 +5046,13 @@ function renderMonthlyAttendance() {
       const isSunday = dateObj.getDay() === 0;
       const holName = getHolidayName(year, month, d);
       const isHoliday = !!holName;
+      const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+      const extraHolReason = !(isSunday || isHoliday) ? getExtraHolidayName(currentClass, dateKey) : null;
 
       if (isSunday || isHoliday) {
         summaryDaysHtml += `<td class="mark-sunday" title="${holName || 'ថ្ងៃអាទិត្យ'}">X</td>`;
+      } else if (extraHolReason) {
+        summaryDaysHtml += `<td class="mark-extra-holiday" title="${escapeHtml(extraHolReason)} (x)">x</td>`;
       } else {
         summaryDaysHtml += `<td style="color: #0000cc; font-weight: 700; font-size: 9.5px;">${dailyPresentCount[d]}</td>`;
       }
@@ -4762,6 +5275,7 @@ function exportMonthlyAttendanceExcel() {
         const holName = getHolidayName(year, month, d);
         const isHol = !!holName;
         const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+        const isExtraHol = !(isSun || isHol) && !!getExtraHolidayName(currentClass, dateKey);
         const dayRecord = currentClass.attendanceRecords?.[dateKey]?.records?.[s.num] || s.dailyAttendance?.[dateKey];
         let status = dayRecord?.status;
         if (!status && dateKey === state.activeAttendanceDate && s.activeAttDate === dateKey && s.todayStatus) {
@@ -4770,6 +5284,8 @@ function exportMonthlyAttendanceExcel() {
 
         if (isSun || isHol) {
           row.push("X");
+        } else if (isExtraHol) {
+          row.push("x");
         } else if (status === "L") {
           sExcused++;
           row.push("P");
@@ -4792,18 +5308,32 @@ function exportMonthlyAttendanceExcel() {
     rows.push(row);
   });
 
-  // Summary row
+  // Summary row & school session count (exclude Sundays, Holidays, and Extra Holidays)
   const sumRow = ["សរុប", "", "", "", ""];
+  let schoolDaysExcel = 0;
+  let savedDatesExcel = 0;
   for (let d = 1; d <= 31; d++) {
     if (d <= daysInMonth) {
       const isSun = new Date(year, month - 1, d).getDay() === 0;
       const isHol = !!getHolidayName(year, month, d);
-      if (isSun || isHol) sumRow.push("X");
-      else sumRow.push(dailyPresent[d]);
+      const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+      const isExtraHol = !(isSun || isHol) && !!getExtraHolidayName(currentClass, dateKey);
+      if (isSun || isHol) {
+        sumRow.push("X");
+      } else if (isExtraHol) {
+        sumRow.push("x");
+      } else {
+        schoolDaysExcel++;
+        if (currentClass.attendanceRecords && currentClass.attendanceRecords[dateKey]) {
+          savedDatesExcel++;
+        }
+        sumRow.push(dailyPresent[d]);
+      }
     } else {
       sumRow.push("");
     }
   }
+  const activeSessionsExcel = savedDatesExcel > 0 ? savedDatesExcel : (schoolDaysExcel || daysInMonth);
   sumRow.push(totalClassExcused, totalClassUnexcused, totalClassExcused + totalClassUnexcused, "");
   rows.push(sumRow);
 
@@ -4812,7 +5342,7 @@ function exportMonthlyAttendanceExcel() {
   const monthlyTeacherDate = (currentClass.monthlyDates && currentClass.monthlyDates[monthPrefix]) || defaultMonthlyDate;
 
   rows.push([]);
-  rows.push([`បញ្ឈប់បញ្ជីក្នុងខែនេះនូវចំនួន ${daysInMonth} ពេល`, "", "", "", "", monthlyTeacherDate]);
+  rows.push([`បញ្ឈប់បញ្ជីក្នុងខែនេះនូវចំនួន ${activeSessionsExcel} ពេល`, "", "", "", "", monthlyTeacherDate]);
   rows.push(["បានឃើញ និង ឯកភាព - នាយកសាលា", "", "", "", "", `គ្រូប្រចាំថ្នាក់៖ ${getHomeroomTeacherName(currentClass, "")}`]);
 
   if (typeof XLSX !== "undefined") {
@@ -10036,9 +10566,10 @@ function renderYearlyAttendance() {
           const dateObj = new Date(mYear, mObj.num - 1, d);
           const isSunday = dateObj.getDay() === 0;
           const holName = typeof getHolidayName === "function" ? getHolidayName(mYear, mObj.num, d) : null;
-          if (isSunday || holName) continue; // Skip Sundays and Holidays
-
           const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+          const isExtraHol = !(isSunday || holName) && typeof getExtraHolidayName === "function" && !!getExtraHolidayName(currentClass, dateKey);
+          if (isSunday || holName || isExtraHol) continue; // Skip Sundays, Public Holidays, and Extra Holidays
+
           const dayRecord = currentClass.attendanceRecords?.[dateKey]?.records?.[s.num] ||
                             currentClass.attendanceRecords?.[dateKey]?.records?.[String(s.num)] ||
                             s.dailyAttendance?.[dateKey];
@@ -10173,7 +10704,6 @@ function renderYearlyAttendance() {
       </div>
 
       <!-- Main Title (Green - 100% match) -->
-      <div class="yearly-title">
         តារាងស្រង់អវត្តមានសិស្ស ឆ្នាំសិក្សា ${academicYear}
       </div>
 
@@ -10398,9 +10928,10 @@ function exportYearlyAttendanceExcel() {
           const dateObj = new Date(mYear, mObj.num - 1, d);
           const isSunday = dateObj.getDay() === 0;
           const holName = typeof getHolidayName === "function" ? getHolidayName(mYear, mObj.num, d) : null;
-          if (isSunday || holName) continue;
-
           const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+          const isExtraHol = !(isSunday || holName) && typeof getExtraHolidayName === "function" && !!getExtraHolidayName(currentClass, dateKey);
+          if (isSunday || holName || isExtraHol) continue;
+
           const dayRecord = currentClass.attendanceRecords?.[dateKey]?.records?.[s.num] ||
                             currentClass.attendanceRecords?.[dateKey]?.records?.[String(s.num)] ||
                             s.dailyAttendance?.[dateKey];
@@ -16026,3 +16557,161 @@ window.handleSchoolBackupFileSelect = handleSchoolBackupFileSelect;
 window.closeRestoreConfirmModal = closeRestoreConfirmModal;
 window.executeSchoolDataRestore = executeSchoolDataRestore;
 window.updateDashboardBackupStatus = updateDashboardBackupStatus;
+
+/* ==========================================================================
+   AUTO-UPDATE & BROWSER CACHE PROTECTION (ការពារកុំឱ្យជាប់ Cache ចាស់)
+   ========================================================================== */
+function getCurrentAppBuildVersion() {
+  if (window.__APP_VERSION__) return String(window.__APP_VERSION__).trim();
+  const meta = document.querySelector('meta[name="app-version"]');
+  return meta ? String(meta.getAttribute("content") || "").trim() : "";
+}
+
+async function clearBrowserAppCachesSafely() {
+  try {
+    if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistrations === "function") {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister().catch(() => false)));
+    }
+  } catch (e) {}
+  try {
+    if (window.caches && typeof window.caches.keys === "function") {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map(k => window.caches.delete(k).catch(() => false)));
+    }
+  } catch (e) {}
+}
+
+async function applyAppUpdateNow(targetVersion = "") {
+  try {
+    if (window.firebaseSync && typeof window.firebaseSync.flushImmediatelyOnExit === "function") {
+      window.firebaseSync.flushImmediatelyOnExit();
+    }
+  } catch (e) {}
+
+  await clearBrowserAppCachesSafely();
+
+  try {
+    if (targetVersion) {
+      sessionStorage.setItem("banloung_auto_reloaded_ver", String(targetVersion));
+    }
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("_cb", String(targetVersion || Date.now()));
+    window.location.replace(nextUrl.toString());
+  } catch (e) {
+    window.location.reload();
+  }
+}
+
+function showNewVersionBanner(remoteVersion) {
+  let banner = document.getElementById("appNewVersionBanner");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "appNewVersionBanner";
+    banner.className = "no-print";
+    banner.style.cssText = [
+      "position: fixed",
+      "bottom: 18px",
+      "left: 50%",
+      "transform: translateX(-50%)",
+      "z-index: 999998",
+      "background: #1e3a8a",
+      "color: #ffffff",
+      "padding: 10px 16px",
+      "border-radius: 10px",
+      "box-shadow: 0 10px 30px rgba(15, 23, 42, 0.35)",
+      "display: flex",
+      "align-items: center",
+      "gap: 12px",
+      "font-family: var(--font-battambang)",
+      "font-size: 13px",
+      "max-width: 92vw"
+    ].join(";");
+    document.body.appendChild(banner);
+  }
+  const verText = escapeHtml ? escapeHtml(remoteVersion) : String(remoteVersion || "");
+  banner.innerHTML = `
+    <span><i class="fa-solid fa-arrows-rotate"></i> មានកំណែថ្មីនៃប្រព័ន្ធ (<strong>${verText}</strong>) ត្រូវបាន Update!</span>
+    <button type="button" class="btn btn-sm" style="background: #f59e0b; color: #0f172a; font-weight: 700; border: none; padding: 5px 12px; border-radius: 6px; cursor: pointer;" onclick="applyAppUpdateNow('${verText}')">
+      ផ្ទុកកំណែថ្មី (Update)
+    </button>
+    <button type="button" aria-label="បិទ" style="background: transparent; border: none; color: #cbd5e1; font-size: 16px; cursor: pointer;" onclick="this.parentElement.remove()">&times;</button>
+  `;
+}
+
+async function checkForNewAppVersion() {
+  if (!window.location || !window.location.protocol.startsWith("http")) return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  const localVer = getCurrentAppBuildVersion();
+  if (!localVer) return false;
+
+  try {
+    const resp = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!resp || !resp.ok) return false;
+    const data = await resp.json();
+    const remoteVer = data && data.version ? String(data.version).trim() : "";
+    if (!remoteVer || remoteVer === localVer) return false;
+
+    const activeEl = document.activeElement;
+    const isTyping = !!(activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable));
+    const hasPending = !!(window.firebaseSync && typeof window.firebaseSync.hasPendingSync === "function" && window.firebaseSync.hasPendingSync());
+    let alreadyAutoReloaded = false;
+    try {
+      alreadyAutoReloaded = sessionStorage.getItem("banloung_auto_reloaded_ver") === remoteVer;
+    } catch (e) {}
+
+    showNewVersionBanner(remoteVer);
+
+    if (!isTyping && !hasPending && !alreadyAutoReloaded) {
+      try {
+        sessionStorage.setItem("banloung_auto_reloaded_ver", remoteVer);
+      } catch (e) {}
+      if (typeof showAttendanceToast === "function") {
+        showAttendanceToast(`🔄 រកឃើញកំណែថ្មី (${remoteVer})! កំពុង Update ដោយស្វ័យប្រវត្តិ...`, "info");
+      }
+      setTimeout(() => {
+        applyAppUpdateNow(remoteVer);
+      }, 1200);
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function initAppVersionAutoUpdater() {
+  const localVer = getCurrentAppBuildVersion();
+  const fv = document.querySelector(".footer-version");
+  if (fv && localVer) {
+    fv.title = `Build version: ${localVer}`;
+  }
+
+  // Clean up any stale _cb query parameter after reload without touching Firebase/localStorage
+  try {
+    const curUrl = new URL(window.location.href);
+    if (curUrl.searchParams.has("_cb")) {
+      curUrl.searchParams.delete("_cb");
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, document.title, curUrl.toString());
+      }
+    }
+  } catch (e) {}
+
+  if (!window.location || !window.location.protocol.startsWith("http")) return;
+
+  // Unregister any old stray Service Worker registrations so cached shells never linger
+  clearBrowserAppCachesSafely();
+
+  if (window._appVersionCheckTimer) clearInterval(window._appVersionCheckTimer);
+  setTimeout(() => { checkForNewAppVersion(); }, 3500);
+  window._appVersionCheckTimer = setInterval(() => { checkForNewAppVersion(); }, 180000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      checkForNewAppVersion();
+    }
+  });
+}
+
+window.checkForNewAppVersion = checkForNewAppVersion;
+window.applyAppUpdateNow = applyAppUpdateNow;
+window.getCurrentAppBuildVersion = getCurrentAppBuildVersion;

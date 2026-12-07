@@ -244,6 +244,17 @@
       copy.monthlyDates = {};
     }
 
+    if (!copy.extraHolidays || typeof copy.extraHolidays !== "object" || Array.isArray(copy.extraHolidays)) {
+      copy.extraHolidays = {};
+    } else {
+      Object.keys(copy.extraHolidays).forEach(dk => {
+        const val = copy.extraHolidays[dk];
+        if (!val || (typeof val === "object" && val.isHoliday === false)) {
+          delete copy.extraHolidays[dk];
+        }
+      });
+    }
+
     copy.totalStudents = copy.students.length;
     copy.femaleStudents = copy.students.filter(s => s && s.gender === "ស្រី").length;
     copy.maleStudents = copy.totalStudents - copy.femaleStudents;

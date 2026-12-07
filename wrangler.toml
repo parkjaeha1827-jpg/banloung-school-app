@@ -1,3 +1,10 @@
 name = "banloung-school-app"
 compatibility_date = "2026-12-01"
-pages_build_output_dir = "dist"
+
+[build]
+command = "node build.js"
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+

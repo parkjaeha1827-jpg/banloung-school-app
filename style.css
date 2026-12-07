@@ -5445,17 +5445,88 @@ body {
 
 /* Print Settings for Yearly Attendance */
 @media print {
+  body[data-active-tab="attendance_yearly"] .app-container,
+  body.tab-attendance_yearly-active .app-container,
+  body[data-active-tab="attendance_yearly"] .main-wrapper,
+  body.tab-attendance_yearly-active .main-wrapper,
+  body[data-active-tab="attendance_yearly"] .main-content,
+  body.tab-attendance_yearly-active .main-content,
+  body[data-active-tab="attendance_yearly"] .content-body,
+  body.tab-attendance_yearly-active .content-body,
+  body[data-active-tab="attendance_yearly"] #tab-students_management,
+  body.tab-attendance_yearly-active #tab-students_management,
+  #subpane-attendance_yearly.active,
+  #yearlyAttendanceWrap {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
   #tab-attendance_yearly .yearly-a4-page,
   #subpane-attendance_yearly .yearly-a4-page,
+  #printableYearlyAttendance,
   .yearly-a4-page {
+    display: block !important;
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 auto !important;
     width: 100% !important;
     max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    page-break-before: auto !important;
+    break-before: auto !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  .yearly-header,
+  .yearly-title {
+    display: block !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  .yearly-title {
+    margin: 6px 0 6px !important;
+  }
+
+  .official-yearly-table {
+    width: 100% !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    page-break-before: auto !important;
+    break-before: auto !important;
+  }
+
+  .official-yearly-table thead {
+    display: table-header-group !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .official-yearly-table tbody {
+    display: table-row-group !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  .official-yearly-table tr,
+  .official-yearly-table tbody tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
   .official-yearly-table th.th-green {
     background-color: #a2d2b5 !important;
     color: #000000 !important;

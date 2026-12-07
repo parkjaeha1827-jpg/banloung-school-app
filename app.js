@@ -10754,6 +10754,7 @@ function renderYearlyAttendance() {
       </div>
 
       <!-- Main Title (Green - 100% match) -->
+      <div class="yearly-title">
         តារាងស្រង់អវត្តមានសិស្ស ឆ្នាំសិក្សា ${academicYear}
       </div>
 

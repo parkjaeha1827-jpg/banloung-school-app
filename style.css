@@ -4360,6 +4360,64 @@ body {
   border-color: #ea580c !important;
 }
 
+.att-day-pill.extra-off-day.thu-off-day {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+
+.att-day-pill.active.extra-off-day.thu-off-day {
+  background: #be123c !important;
+  color: #ffffff !important;
+  border-color: #be123c !important;
+}
+
+.day-pill-x-btn.day-pill-thu-x-btn {
+  opacity: 0.9;
+  border-color: #fda4af;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.day-pill-x-btn.day-pill-thu-x-btn:hover,
+.day-pill-x-btn.day-pill-thu-x-btn.is-active-x {
+  background: #be123c;
+  color: #ffffff;
+  border-color: #9f1239;
+}
+
+.btn-thu-toggle-study {
+  background: #ecfdf5 !important;
+  color: #166534 !important;
+  border: 1.5px solid #22c55e !important;
+  font-weight: 700 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-thu-toggle-study:hover {
+  background: #fff1f2 !important;
+  color: #be123c !important;
+  border-color: #f43f5e !important;
+}
+
+.btn-thu-toggle-off {
+  background: #fff1f2 !important;
+  color: #be123c !important;
+  border: 1.5px solid #e11d48 !important;
+  font-weight: 700 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 6px rgba(190, 18, 60, 0.16);
+}
+
+.btn-thu-toggle-off:hover {
+  background: #be123c !important;
+  color: #ffffff !important;
+}
+
 .btn-extra-holiday-active {
   background: #fff7ed !important;
   color: #c2410c !important;
@@ -4758,6 +4816,7 @@ body {
   .att-status-btn.excused,
   .att-status-btn.unexcused,
   .att-status-btn.extra-holiday {
+    display: inline-block !important;
     box-shadow: none !important;
     font-weight: 700 !important;
     font-size: 11px !important;
@@ -4776,10 +4835,6 @@ body {
     background: #fff7ed !important;
     border: 1pt solid #fb923c !important;
     color: #9a3412 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-    display: inline-block !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

@@ -5938,7 +5938,7 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
       total += isNaN(v) ? 0 : v;
     });
     total = Math.round(total * 10) / 10;
-    const avg = total > 0 ? Math.round((total / 16) * 100) / 100 : 0;
+    const avg = total > 0 ? Math.round((total / 12) * 100) / 100 : 0;
 
     let mention = "";
     if (avg >= 8.5) mention = "A";
@@ -6995,7 +6995,7 @@ function exportMonthlyScoresExcel() {
       total += isNaN(v) ? 0 : v;
     });
     total = Math.round(total * 10) / 10;
-    const avg = total > 0 ? Math.round((total / 16) * 100) / 100 : 0;
+    const avg = total > 0 ? Math.round((total / 12) * 100) / 100 : 0;
     let mention = "";
     if (avg >= 8.5) mention = "A";
     else if (avg >= 8.0) mention = "B";

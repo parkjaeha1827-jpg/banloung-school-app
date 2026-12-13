@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-version" content="20261213_015831_2ea0135">
+  <meta name="app-version" content="20261213_021210_ebe7e5b">
   <title>ប្រព័ន្ធគ្រប់គ្រងសាលាបឋមសិក្សា បាន្លួង - Ban Loung Primary School</title>
   
   <!-- Google Fonts: Battambang, Kantumruy Pro, Moul, Siemreap -->
@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Main Stylesheet (with cache-buster) -->
-  <link rel="stylesheet" href="style.css?v=20261213_015831_2ea0135">
+  <link rel="stylesheet" href="style.css?v=20261213_021210_ebe7e5b">
 
   <!-- Universal Direct Inline Print Style to preserve 100% colors, hide UI chrome, and format A4 cleanly -->
   <style id="appUniversalPrintStyle">
@@ -83,7 +83,6 @@
       .btn-cloud-refresh,
       .btn-topbar-backup,
       .btn-topbar-restore,
-      .btn-topbar-guide,
       .btn-edit-date,
       .action-col,
       .action-btn-group,
@@ -358,46 +357,52 @@
       }
     }
   </style>
-  <style id="topbarGuideBtnStyle">
-    .btn-topbar-guide {
+  <style id="landingGuideBtnStyle">
+    .landing-cta-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-landing-guide {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      border-radius: 30px;
-      padding: 6px 12px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      justify-content: center;
+      gap: 10px;
+      box-sizing: border-box;
+      background: rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      padding: 14px 26px;
+      border-radius: 16px;
       font-family: 'Kantumruy Pro', var(--font-battambang), sans-serif;
-      font-size: 12px;
+      font-size: 1.08rem;
       font-weight: 600;
-      color: #1d4ed8;
+      line-height: normal;
       text-decoration: none;
       cursor: pointer;
-      user-select: none;
-      white-space: nowrap;
-      transition: all 0.25s ease;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .btn-topbar-guide:hover {
-      background: #dbeafe;
-      border-color: #3b82f6;
-      color: #1e40af;
-      box-shadow: 0 2px 6px rgba(59, 130, 246, 0.2);
-      transform: translateY(-1px);
+    .btn-landing-guide:hover {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(251, 191, 36, 0.65);
+      color: #ffffff;
+      transform: translateY(-3px);
+      box-shadow: 0 14px 28px rgba(15, 23, 42, 0.28);
     }
-    .btn-topbar-guide:active {
-      transform: scale(0.96);
+    .btn-landing-guide:active {
+      transform: scale(0.98);
     }
-    @media (max-width: 1024px) {
-      .btn-topbar-guide span {
-        display: none;
-      }
-      .btn-topbar-guide {
-        padding: 6px 10px;
+    @media (max-width: 768px) {
+      .btn-landing-guide {
+        justify-content: center;
       }
     }
     @media print {
-      .btn-topbar-guide {
+      .btn-landing-guide {
         display: none !important;
       }
     }
@@ -659,10 +664,6 @@
           <i class="fa-solid fa-cloud-arrow-up"></i>
           <span>Restore (JSON)</span>
         </button>
-        <a href="guide.html" target="_blank" rel="noopener noreferrer" class="btn-topbar-guide no-print" id="btnTopbarGuide" title="បើកទំព័រមគ្គុទ្ទេសក៍ណែនាំរបៀបប្រើប្រាស់ប្រព័ន្ធ (Tab ថ្មី)">
-          <i class="fa-solid fa-circle-question"></i>
-          <span>របៀបប្រើប្រាស់</span>
-        </a>
         <input type="file" id="backupJsonFileInput" accept=".json,application/json" style="display: none;" onchange="handleSchoolBackupFileSelect(event)">
         <div class="live-datetime-badge" title="កាលបរិច្ឆេទ និងម៉ោងជាក់ស្តែងបច្ចុប្បន្ន">
           <div class="live-date-text">
@@ -2294,13 +2295,17 @@
           ប្រព័ន្ធឌីជីថលផ្លូវការសម្រាប់គ្រប់គ្រងបញ្ជីឈ្មោះសិស្ស វត្តមានប្រចាំថ្ងៃ-ខែ-ឆ្នាំ សម្រង់ពិន្ទុ ចំណាត់ថ្នាក់ តារាងកិត្តិយស សៀវភៅតាមដានការសិក្សា បណ្ណាល័យថ្នាក់រៀន និងរបាយការណ៍សាលា ប្រកបដោយភាពត្រឹមត្រូវ រហ័ស និងសុវត្ថិភាពខ្ពស់។
         </p>
 
-        <!-- Primary Call-To-Action Button -->
+        <!-- Primary Call-To-Action Buttons -->
         <div class="landing-cta-group">
           <button type="button" class="btn-landing-main-login" id="btnLandingMainLogin" onclick="window.authSystem && window.authSystem.openLoginFromLanding()">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
             <span>ចូលប្រព័ន្ធ</span>
             <svg class="landing-btn-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
+          <a href="guide.html" target="_blank" rel="noopener noreferrer" class="btn-landing-guide no-print" id="btnLandingGuide" title="បើកទំព័រមគ្គុទ្ទេសក៍ណែនាំរបៀបប្រើប្រាស់ប្រព័ន្ធ (Tab ថ្មី)">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            <span>របៀបប្រើប្រាស់</span>
+          </a>
         </div>
 
         <!-- Quick School Statistics Strip (From Local Cache - Zero Firebase Download) -->
@@ -2711,20 +2716,20 @@
   </div>
 </div>
 
-  <script>window.__APP_VERSION__ = "20261213_015831_2ea0135";</script>
-  <script src="pdf.min.js?v=20261213_015831_2ea0135"></script>
-  <script src="qrcode.min.js?v=20261213_015831_2ea0135"></script>
-  <script src="qrcode.js?v=20261213_015831_2ea0135"></script>
-  <script src="jsqr.min.js?v=20261213_015831_2ea0135"></script>
-  <script src="data.js?v=20261213_015831_2ea0135"></script>
-  <script src="library.js?v=20261213_015831_2ea0135"></script>
-  <script src="school_reports.js?v=20261213_015831_2ea0135"></script>
+  <script>window.__APP_VERSION__ = "20261213_021210_ebe7e5b";</script>
+  <script src="pdf.min.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="qrcode.min.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="qrcode.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="jsqr.min.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="data.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="library.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="school_reports.js?v=20261213_021210_ebe7e5b"></script>
   <!-- Firebase Realtime Database SDK & Sync Manager -->
-  <script src="firebase-app-compat.js?v=20261213_015831_2ea0135"></script>
-  <script src="firebase-database-compat.js?v=20261213_015831_2ea0135"></script>
-  <script src="firebase-sync.js?v=20261213_015831_2ea0135"></script>
-  <script src="auth.js?v=20261213_015831_2ea0135"></script>
-  <script src="app.js?v=20261213_015831_2ea0135"></script>
+  <script src="firebase-app-compat.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="firebase-database-compat.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="firebase-sync.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="auth.js?v=20261213_021210_ebe7e5b"></script>
+  <script src="app.js?v=20261213_021210_ebe7e5b"></script>
 
 </body>
 </html>

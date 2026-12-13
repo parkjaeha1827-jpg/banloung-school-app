@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>មគ្គុទ្ទេសក៍ណែនាំប្រើប្រាស់ប្រព័ន្ធ — សាលាបឋមសិក្សា បាន្លួង</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-card: #ffffff;
+      --navy: #0f294a;
+      --blue: #2563eb;
+      --blue-light: #eff6ff;
+      --emerald: #16a34a;
+      --emerald-light: #f0fdf4;
+      --slate: #475569;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --font-ui: 'Kantumruy Pro', 'Battambang', 'Khmer OS Siemreap', 'Leelawadee UI', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 45%, #ecfdf5 100%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    svg.svg-ic {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      vertical-align: middle;
+    }
+
+    /* Top Navigation Bar */
+    .guide-header {
+      background: linear-gradient(135deg, #0f294a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      padding: 14px 20px;
+      box-shadow: 0 4px 18px rgba(15, 41, 74, 0.18);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .guide-header-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .guide-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .guide-brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+      color: #0f294a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
+    }
+
+    .guide-brand-icon svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    .guide-brand h1 {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .guide-brand p {
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .btn-back-app {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-back-app:hover {
+      background: rgba(255, 255, 255, 0.24);
+      transform: translateY(-1px);
+    }
+
+    /* Main Layout */
+    .guide-main {
+      max-width: 1220px;
+      margin: 18px auto 36px;
+      padding: 0 14px;
+    }
+
+    /* Progress & Playback Control Panel */
+    .control-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+      margin-bottom: 16px;
+    }
+
+    .control-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .step-badge-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-counter-pill {
+      background: var(--blue-light);
+      color: var(--blue);
+      border: 1px solid #bfdbfe;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .percent-pill {
+      background: var(--emerald-light);
+      color: var(--emerald);
+      border: 1px solid #bbf7d0;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .playback-buttons {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .ctrl-btn:hover:not(:disabled) {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .ctrl-btn.primary {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+
+    .ctrl-btn.primary:hover {
+      background: #1d4ed8;
+    }
+
+    .ctrl-btn.play-active {
+      background: #fff7ed;
+      border-color: #fb923c;
+      color: #c2410c;
+    }
+
+    .ctrl-btn.play-paused {
+      background: #f0fdf4;
+      border-color: #4ade80;
+      color: #15803d;
+    }
+
+    /* Progress Bar */
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 20%;
+      background: linear-gradient(90deg, #2563eb 0%, #16a34a 100%);
+      border-radius: 999px;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 5 Step Stepper Tabs */
+    .stepper-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .step-tab-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      color: var(--slate);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .step-tab-btn .tab-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .step-tab-btn.active {
+      background: #eff6ff;
+      border-color: #2563eb;
+      color: #1e40af;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.14);
+    }
+
+    .step-tab-btn.active .tab-num {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .step-tab-btn.done .tab-num {
+      background: #16a34a;
+      color: #ffffff;
+    }
+
+    /* Main Stage Card */
+    .walkthrough-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .walkthrough-grid > * {
+      min-width: 0;
+    }
+
+    .mockup-panel {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .mockup-window-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 12px;
+      background: #f1f5f9;
+      border-radius: 10px 10px 0 0;
+      border: 1px solid #cbd5e1;
+      border-bottom: none;
+      font-size: 12px;
+      color: #475569;
+    }
+
+    .window-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .window-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .mockup-stage {
+      position: relative;
+      border: 1px solid #cbd5e1;
+      border-radius: 0 0 12px 12px;
+      background: #f8fafc;
+      min-height: 410px;
+      padding: 12px;
+      overflow: hidden;
+      flex: 1;
+      max-width: 100%;
+    }
+
+    /* Animated Spotlight Ring & Hand Pointer */
+    .spotlight-ring {
+      position: absolute;
+      pointer-events: none;
+      border: 3px solid #f97316;
+      border-radius: 12px;
+      box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.25), 0 0 22px rgba(249, 115, 22, 0.45);
+      transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 25;
+      opacity: 0;
+      animation: ringPulse 1.3s ease-in-out infinite;
+    }
+
+    .spotlight-ring.visible {
+      opacity: 1;
+    }
+
+    @keyframes ringPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.26), 0 0 18px rgba(249, 115, 22, 0.45);
+      }
+      50% {
+        box-shadow: 0 0 0 10px rgba(249, 115, 22, 0.08), 0 0 28px rgba(249, 115, 22, 0.65);
+      }
+    }
+
+    .pointer-cursor {
+      position: absolute;
+      pointer-events: none;
+      z-index: 30;
+      transition: left 0.6s cubic-bezier(0.22, 1, 0.36, 1), top 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      opacity: 0;
+      filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.35));
+    }
+
+    .pointer-cursor.visible {
+      opacity: 1;
+    }
+
+    .pointer-cursor.clicking svg.cursor-arrow {
+      animation: clickBounce 0.45s ease;
+    }
+
+    @keyframes clickBounce {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.8) translateY(3px); }
+      100% { transform: scale(1); }
+    }
+
+    .pointer-callout {
+      position: absolute;
+      top: 26px;
+      left: 8px;
+      background: #0f294a;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(15, 41, 74, 0.3);
+      border: 1px solid #fbbf24;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Info Panel Right Side */
+    .info-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .step-title-box h2 {
+      font-size: 17px;
+      color: var(--navy);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .step-title-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--blue-light);
+      color: var(--blue);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .step-title-icon svg {
+      width: 19px;
+      height: 19px;
+    }
+
+    .step-summary {
+      font-size: 13.5px;
+      color: var(--slate);
+    }
+
+    .substep-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 10px;
+    }
+
+    .substep-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .substep-item.active {
+      background: #fff7ed;
+      border-color: #fb923c;
+      color: #9a3412;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.12);
+    }
+
+    .substep-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .substep-item.active .substep-num {
+      background: #ea580c;
+      color: #ffffff;
+    }
+
+    .tip-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      color: #166534;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    /* Realistic Internal UI Mockup Components */
+    .mk-shell {
+      display: flex;
+      gap: 10px;
+      min-height: 365px;
+      max-width: 100%;
+    }
+
+    .mk-sidebar {
+      width: 145px;
+      background: linear-gradient(180deg, #0f294a 0%, #173a67 100%);
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+      font-size: 11.5px;
+    }
+
+    .mk-side-brand {
+      font-weight: 700;
+      color: #fbbf24;
+      padding: 4px 6px 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    .mk-nav-item {
+      padding: 7px 8px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #cbd5e1;
+      transition: all 0.2s ease;
+    }
+
+    .mk-nav-item.active {
+      background: #2563eb;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .mk-content {
+      flex: 1;
+      min-width: 0;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mk-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      max-width: 100%;
+    }
+
+    .mk-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .mk-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      transition: all 0.25s ease;
+      max-width: 100%;
+    }
+
+    .mk-btn.green {
+      background: #16a34a;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+
+    .mk-btn.blue {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: #1d4ed8;
+    }
+
+    .mk-btn.navy {
+      background: #1e3a8a;
+      border-color: #1e3a8a;
+      color: #ffffff;
+    }
+
+    .mk-btn.amber {
+      background: #fffbeb;
+      border-color: #fcd34d;
+      color: #b45309;
+    }
+
+    .mk-btn.rose-soft {
+      background: #fff1f2;
+      border-color: #fda4af;
+      color: #be123c;
+    }
+
+    .mk-btn.pill {
+      border-radius: 999px;
+    }
+
+    .mk-toast {
+      margin-top: 8px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: all 0.3s ease;
+    }
+
+    .mk-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .mk-toast.ok {
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+
+    /* Step 1 Login Card Mockup */
+    .mk-login-wrap {
+      max-width: 390px;
+      margin: 6px auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 12px 26px rgba(15, 41, 74, 0.12);
+    }
+
+    .mk-login-head {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .mk-login-head h3 {
+      font-size: 14px;
+      color: #0f294a;
+    }
+
+    .mk-login-head small {
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    .mk-tabs-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 9px;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+    }
+
+    .mk-tabs-2 div {
+      text-align: center;
+      padding: 5px 6px;
+      border-radius: 7px;
+      color: #475569;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .mk-tabs-2 div.active {
+      background: #ffffff;
+      color: #1d4ed8;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .mk-field {
+      margin-bottom: 9px;
+    }
+
+    .mk-field label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+
+    .mk-fake-input {
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      background: #f8fafc;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* Step 2 Daily Attendance Mockup */
+    .mk-day-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .mk-day-pill {
+      min-width: 44px;
+      padding: 5px 4px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      text-align: center;
+      font-size: 10.5px;
+      line-height: 1.25;
+      color: #334155;
+      flex-shrink: 0;
+    }
+
+    .mk-day-pill.active {
+      background: #1d4ed8;
+      color: #ffffff;
+      border-color: #1d4ed8;
+      font-weight: 700;
+    }
+
+    .mk-day-pill.sun,
+    .mk-day-pill.extra-off {
+      background: #fff1f2;
+      color: #be123c;
+      border-color: #fda4af;
+      font-weight: 600;
+    }
+
+    .mk-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      background: #ffffff;
+    }
+
+    .mk-table th,
+    .mk-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 6px;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .mk-table th {
+      background: #f1f5f9;
+      color: #0f294a;
+      font-weight: 700;
+    }
+
+    .mk-att-choice {
+      display: inline-flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .mk-chip {
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #475569;
+    }
+
+    .mk-chip.p-on {
+      background: #dcfce7;
+      border-color: #22c55e;
+      color: #15803d;
+    }
+
+    .mk-chip.l-on {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #b45309;
+    }
+
+    .mk-chip.a-on {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #b91c1c;
+    }
+
+    /* Step 4 Score Table */
+    .mk-formula-banner {
+      background: linear-gradient(90deg, #eff6ff, #f0fdf4);
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      color: #1e3a8a;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .mk-score-edit {
+      background: #fef9c3;
+      font-weight: 700;
+      color: #1e3a8a;
+    }
+
+    /* Step 5 Topbar Mockup */
+    .mk-topbar {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #16a34a;
+      display: inline-block;
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25);
+    }
+
+    .spin {
+      animation: spin360 1s linear infinite;
+    }
+
+    @keyframes spin360 {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Responsive Mobile Rules */
+    @media (max-width: 960px) {
+      .walkthrough-grid {
+        grid-template-columns: 1fr;
+      }
+      .stepper-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .stepper-tabs .step-tab-btn:last-child {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .guide-header {
+        padding: 12px 14px;
+      }
+      .guide-brand h1 {
+        font-size: 14px;
+      }
+      .guide-main {
+        padding: 0 10px;
+      }
+      .control-card,
+      .mockup-panel,
+      .info-panel {
+        padding: 12px;
+      }
+      .mk-shell {
+        flex-direction: column;
+      }
+      .mk-sidebar {
+        width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .mk-side-brand {
+        width: 100%;
+        border-bottom: none;
+        padding-bottom: 2px;
+        margin-bottom: 0;
+      }
+      .mockup-stage {
+        min-height: 360px;
+        padding: 8px;
+      }
+      .ctrl-btn {
+        font-size: 12.5px;
+        padding: 7px 11px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="guide-header">
+    <div class="guide-header-inner">
+      <div class="guide-brand">
+        <div class="guide-brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+          </svg>
+        </div>
+        <div>
+          <h1>មគ្គុទ្ទេសក៍ណែនាំរបៀបប្រើប្រាស់ប្រព័ន្ធ</h1>
+          <p>សាលាបឋមសិក្សា បាន្លួង • សម្រាប់លោកគ្រូ អ្នកគ្រូ និងគណៈគ្រប់គ្រង</p>
+        </div>
+      </div>
+
+      <a href="index.html" class="btn-back-app" id="btnBackToSystem">
+        <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        <span>ត្រឡប់ទៅផ្ទាំងប្រព័ន្ធវិញ</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="guide-main">
+    <!-- Top Playback & Progress Card -->
+    <section class="control-card" aria-label="ការបញ្ជាមគ្គុទ្ទេសក៍">
+      <div class="control-top-row">
+        <div class="step-badge-info">
+          <span class="step-counter-pill" id="stepCounterPill">ជំហានទី ១ នៃ ៥</span>
+          <span class="percent-pill" id="progressPercentPill">20%</span>
+        </div>
+
+        <div class="playback-buttons">
+          <button type="button" class="ctrl-btn" id="btnPrevStep">
+            <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            ថយក្រោយ
+          </button>
+          <button type="button" class="ctrl-btn play-active" id="btnPlayPause">
+            <span id="playPauseIcon"></span>
+            <span id="playPauseLabel">ផ្អាក (Pause)</span>
+          </button>
+          <button type="button" class="ctrl-btn primary" id="btnNextStep">
+            បន្ទាប់
+            <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+
+      <div class="stepper-tabs" id="stepperTabs">
+        <button type="button" class="step-tab-btn active" data-step="0">
+          <span class="tab-num">១</span>
+          <span>ការចូលប្រើប្រព័ន្ធ</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="1">
+          <span class="tab-num">២</span>
+          <span>វត្តមានប្រចាំថ្ងៃ</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="2">
+          <span class="tab-num">៣</span>
+          <span>វត្តមានខែ និងឆ្នាំ</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="3">
+          <span class="tab-num">៤</span>
+          <span>ពិន្ទុប្រចាំខែ (÷ 12)</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="4">
+          <span class="tab-num">៥</span>
+          <span>Cloud និង Backup</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Interactive Walkthrough Grid -->
+    <section class="walkthrough-grid">
+      <!-- Left: Visual UI Mockup Stage + Animated Spotlight & Pointer -->
+      <div class="mockup-panel">
+        <div class="mockup-window-bar">
+          <div class="window-dots">
+            <span style="background: #ef4444;"></span>
+            <span style="background: #f59e0b;"></span>
+            <span style="background: #22c55e;"></span>
+          </div>
+          <span id="mockupUrlBar">banloung-school-app — ទិដ្ឋភាពគំរូប្រព័ន្ធ</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;">
+            <svg class="svg-ic" style="color:#16a34a;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Read-Only Demo
+          </span>
+        </div>
+
+        <div class="mockup-stage" id="mockupStage">
+          <div id="mockupContent"></div>
+          <div class="spotlight-ring" id="spotlightRing"></div>
+          <div class="pointer-cursor" id="pointerCursor">
+            <svg class="cursor-arrow" width="28" height="28" viewBox="0 0 24 24" fill="#f97316" stroke="#ffffff" stroke-width="1.8">
+              <path d="M5 3l14 9-6.5 1.8L10 20 5 3z"/>
+            </svg>
+            <div class="pointer-callout" id="pointerCallout">ចុចទីនេះ</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Step Details & Interactive Sub-Steps -->
+      <aside class="info-panel">
+        <div>
+          <div class="step-title-box">
+            <h2>
+              <span class="step-title-icon" id="stepTitleIcon"></span>
+              <span id="stepTitleText">ជំហានទី ១៖ របៀបចូលប្រើប្រាស់ប្រព័ន្ធ</span>
+            </h2>
+            <p class="step-summary" id="stepSummary"></p>
+          </div>
+
+          <div class="substep-list" id="substepList"></div>
+        </div>
+
+        <div class="tip-box">
+          <svg class="svg-ic" style="color:#16a34a;width:18px;height:18px;margin-top:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2z"/></svg>
+          <div id="stepTipText"></div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const ICONS = {
+        login: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>',
+        att: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+        print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
+        calc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="14" x2="8" y2="14"/><line x1="12" y1="14" x2="12" y2="14"/><line x1="16" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="8" y2="18"/><line x1="12" y1="18" x2="12" y2="18"/><line x1="16" y1="18" x2="16" y2="18"/></svg>',
+        cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
+        pause: '<svg class="svg-ic" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+        play: '<svg class="svg-ic" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+        chevDown: '<svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>',
+        save: '<svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
+        refresh: '<svg class="svg-ic" id="mkRefreshIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+        download: '<svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
+      };
+
+      const STEPS = [
+        {
+          title: "ជំហានទី ១៖ របៀបចូលប្រើប្រាស់ប្រព័ន្ធ",
+          icon: ICONS.login,
+          summary: "ជ្រើសរើសថ្នាក់រៀនរបស់លោកគ្រូ អ្នកគ្រូ ឬគណនីគណៈគ្រប់គ្រង រួចបញ្ចូលពាក្យសម្ងាត់ (PIN) ឬស្កេន QR Code ដើម្បីចូលធ្វើការ។",
+          tip: "គណនីគ្រូបន្ទុកថ្នាក់បង្ហាញតែថ្នាក់របស់ខ្លួន ចំណែកគណៈគ្រប់គ្រង (Admin) អាចមើល និងពិនិត្យទិន្នន័យគ្រប់ថ្នាក់ទាំងអស់។",
+          substeps: [
+            {
+              target: "#mkAuthClass",
+              label: "ជ្រើសថ្នាក់រៀន ឬគណនី",
+              text: "ចុចប្រអប់ «ជ្រើសរើសគណនី ឬថ្នាក់រៀន» ដើម្បីរើសថ្នាក់របស់ខ្លួន (ឧ. ថ្នាក់ទី១..ទី៦ / មត្តេយ្យ) ឬ Admin។",
+              applyState: (root) => {
+                const sel = root.querySelector("#mkAuthClass");
+                const pin = root.querySelector("#mkAuthPin");
+                if (sel) sel.innerHTML = `<span>🏫 ថ្នាក់ទី១ (លោកគ្រូ ផាន ផុស)</span> ${ICONS.chevDown}`;
+                if (pin) pin.innerHTML = '<span style="color:#94a3b8;">បញ្ចូលពាក្យសម្ងាត់ ឬ PIN...</span> <span>🔒</span>';
+                root.querySelector("#mkLoginToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkAuthPin",
+              label: "វាយពាក្យសម្ងាត់ (PIN)",
+              text: "វាយលេខសម្ងាត់ប្រចាំថ្នាក់ក្នុងប្រអប់ PIN (ឬបើកផ្ទាំង «នាំចូល / ស្កេន QR Code» នៅខាងលើ)។",
+              applyState: (root) => {
+                const sel = root.querySelector("#mkAuthClass");
+                const pin = root.querySelector("#mkAuthPin");
+                if (sel) sel.innerHTML = `<span>🏫 ថ្នាក់ទី១ (លោកគ្រូ ផាន ផុស)</span> ${ICONS.chevDown}`;
+                if (pin) pin.innerHTML = '<span>•••• (1111)</span> <span>👁</span>';
+                root.querySelector("#mkLoginToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkAuthSubmit",
+              label: "ចុច «ចូលប្រព័ន្ធ (Sign In)»",
+              text: "ចុចប៊ូតុង «ចូលប្រព័ន្ធ (Sign In)» ពណ៌ខៀវ ដើម្បីបើកចូលទៅផ្ទាំងគ្រប់គ្រងរួម។",
+              applyState: (root) => {
+                const sel = root.querySelector("#mkAuthClass");
+                const pin = root.querySelector("#mkAuthPin");
+                if (sel) sel.innerHTML = `<span>🏫 ថ្នាក់ទី១ (លោកគ្រូ ផាន ផុស)</span> ${ICONS.chevDown}`;
+                if (pin) pin.innerHTML = '<span>•••• (1111)</span> <span>👁</span>';
+                root.querySelector("#mkLoginToast")?.classList.add("show");
+              }
+            }
+          ],
+          render: () => `
+            <div class="mk-login-wrap">
+              <div class="mk-login-head">
+                <div style="width:40px;height:40px;border-radius:50%;background:#1e3a8a;color:#fbbf24;display:inline-flex;align-items:center;justify-content:center;margin-bottom:6px;font-size:18px;">
+                  🎓
+                </div>
+                <h3>សាលាបឋមសិក្សា បាន្លួង</h3>
+                <small>ចូលប្រើប្រាស់ប្រព័ន្ធគ្រប់គ្រងទិន្នន័យសិស្ស</small>
+              </div>
+              <div class="mk-tabs-2">
+                <div>📷 QR Code</div>
+                <div class="active">🔑 ពាក្យសម្ងាត់ (PIN)</div>
+              </div>
+              <div class="mk-field">
+                <label>ជ្រើសរើសគណនី ឬថ្នាក់រៀន</label>
+                <div class="mk-fake-input" id="mkAuthClass">
+                  <span>🔑 គណៈគ្រប់គ្រង Admin / ថ្នាក់ទី១..ទី៦</span>
+                  ${ICONS.chevDown}
+                </div>
+              </div>
+              <div class="mk-field">
+                <label>ពាក្យសម្ងាត់ (Password / PIN)</label>
+                <div class="mk-fake-input" id="mkAuthPin">
+                  <span style="color:#94a3b8;">បញ្ចូលពាក្យសម្ងាត់ ឬ PIN...</span>
+                  <span>🔒</span>
+                </div>
+              </div>
+              <button type="button" class="mk-btn navy" id="mkAuthSubmit" style="width:100%;justify-content:center;padding:8px 12px;font-size:12.5px;">
+                ${ICONS.login.replace('<svg ', '<svg class="svg-ic" ')} ចូលប្រព័ន្ធ (Sign In)
+              </button>
+              <div class="mk-toast ok" id="mkLoginToast">
+                ✓ ចូលប្រព័ន្ធជោគជ័យ (គ្រូបន្ទុកថ្នាក់ទី១)!
+              </div>
+            </div>
+          `
+        },
+        {
+          title: "ជំហានទី ២៖ របៀបស្រង់វត្តមានប្រចាំថ្ងៃ",
+          icon: ICONS.att,
+          summary: "ប្រើប៊ូតុង «វត្តមានទាំងអស់» ដើម្បីធីកសិស្សរហ័ស រួចកែតែសិស្ស «មានច្បាប់ P» ឬ «ឥតច្បាប់ A» កំណត់ថ្ងៃឈប់ (x)/ថ្ងៃព្រហស្បតិ៍ និងចុចរក្សាទុក។",
+          tip: "ថ្ងៃដែលដាក់សញ្ញា «x» (ថ្ងៃឈប់បន្ថែម ឬថ្ងៃព្រហស្បតិ៍ឈប់សម្រាក) និងថ្ងៃអាទិត្យ «X» មិនត្រូវបានរាប់ជាសិស្សអវត្តមានទេ។",
+          substeps: [
+            {
+              target: "#mkBtnAllPresent",
+              label: "ចុច «វត្តមានទាំងអស់»",
+              text: "ចុច «វត្តមានទាំងអស់» ដើម្បីកំណត់សិស្សទាំងអស់ក្នុងថ្នាក់ជា ✓ វត្តមាន មុនគេយ៉ាងរហ័ស។",
+              applyState: (root) => {
+                root.querySelector("#mkS1")?.setAttribute("class", "mk-chip p-on");
+                root.querySelector("#mkS2")?.setAttribute("class", "mk-chip p-on");
+                root.querySelector("#mkS3")?.setAttribute("class", "mk-chip p-on");
+                root.querySelector("#mkS2L")?.setAttribute("class", "mk-chip");
+                root.querySelector("#mkS3A")?.setAttribute("class", "mk-chip");
+                const thuBtn = root.querySelector("#mkBtnThuToggle");
+                if (thuBtn) {
+                  thuBtn.className = "mk-btn blue";
+                  thuBtn.textContent = "ថ្ងៃព្រហស្បតិ៍៖ រៀន";
+                }
+                const pill = root.querySelector("#mkThuPill");
+                if (pill) { pill.className = "mk-day-pill active"; pill.innerHTML = "10<br>ព្រ"; }
+                root.querySelector("#mkAttToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkS2L",
+              label: "ជ្រើស «P មានច្បាប់» / «A ឥតច្បាប់»",
+              text: "ចុចប៊ូតុង «P មានច្បាប់» (ពណ៌លឿង) ឬ «A ឥតច្បាប់» (ពណ៌ក្រហម) លើឈ្មោះសិស្សដែលអវត្តមាន។",
+              applyState: (root) => {
+                root.querySelector("#mkS1")?.setAttribute("class", "mk-chip p-on");
+                root.querySelector("#mkS2")?.setAttribute("class", "mk-chip");
+                root.querySelector("#mkS3")?.setAttribute("class", "mk-chip");
+                root.querySelector("#mkS2L")?.setAttribute("class", "mk-chip l-on");
+                root.querySelector("#mkS3A")?.setAttribute("class", "mk-chip a-on");
+                const thuBtn = root.querySelector("#mkBtnThuToggle");
+                if (thuBtn) {
+                  thuBtn.className = "mk-btn blue";
+                  thuBtn.textContent = "ថ្ងៃព្រហស្បតិ៍៖ រៀន";
+                }
+                const pill = root.querySelector("#mkThuPill");
+                if (pill) { pill.className = "mk-day-pill active"; pill.innerHTML = "10<br>ព្រ"; }
+                root.querySelector("#mkAttToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkBtnThuToggle",
+              label: "ថ្ងៃព្រហស្បតិ៍ / «រើសថ្ងៃឈប់ (x)»",
+              text: "ចុចប៊ូតុង «ថ្ងៃព្រហស្បតិ៍៖ រៀន / ឈប់ (x)» ឬ «រើសថ្ងៃឈប់ក្នុងខែ (x)» ដើម្បីដាក់/ដកថ្ងៃឈប់សម្រាក។",
+              applyState: (root) => {
+                root.querySelector("#mkS1")?.setAttribute("class", "mk-chip p-on");
+                root.querySelector("#mkS2")?.setAttribute("class", "mk-chip");
+                root.querySelector("#mkS3")?.setAttribute("class", "mk-chip");
+                root.querySelector("#mkS2L")?.setAttribute("class", "mk-chip l-on");
+                root.querySelector("#mkS3A")?.setAttribute("class", "mk-chip a-on");
+                const thuBtn = root.querySelector("#mkBtnThuToggle");
+                if (thuBtn) {
+                  thuBtn.className = "mk-btn rose-soft";
+                  thuBtn.textContent = "✕ ថ្ងៃព្រហស្បតិ៍៖ ឈប់សម្រាក (x)";
+                }
+                const pill = root.querySelector("#mkThuPill");
+                if (pill) { pill.className = "mk-day-pill extra-off"; pill.innerHTML = "10<br>x (ឈប់)"; }
+                root.querySelector("#mkAttToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkBtnSaveDaily",
+              label: "ចុច «រក្សាទុកវត្តមាន»",
+              text: "ចុងក្រោយ ចុចប៊ូតុងបៃតង «រក្សាទុកវត្តមាន» ដើម្បីសមកាលកម្មទៅវត្តមានប្រចាំខែ និង Cloud ។",
+              applyState: (root) => {
+                root.querySelector("#mkS1")?.setAttribute("class", "mk-chip p-on");
+                root.querySelector("#mkS2")?.setAttribute("class", "mk-chip");
+                root.querySelector("#mkS3")?.setAttribute("class", "mk-chip");
+                root.querySelector("#mkS2L")?.setAttribute("class", "mk-chip l-on");
+                root.querySelector("#mkS3A")?.setAttribute("class", "mk-chip a-on");
+                root.querySelector("#mkAttToast")?.classList.add("show");
+              }
+            }
+          ],
+          render: () => `
+            <div class="mk-shell">
+              <div class="mk-sidebar">
+                <div class="mk-side-brand">គ្រប់គ្រងសិស្ស</div>
+                <div class="mk-nav-item">• បញ្ជីឈ្មោះសិស្ស</div>
+                <div class="mk-nav-item active">• វត្តមានប្រចាំថ្ងៃ</div>
+                <div class="mk-nav-item">• វត្តមានប្រចាំខែ</div>
+                <div class="mk-nav-item">• វត្តមានប្រចាំឆ្នាំ</div>
+              </div>
+              <div class="mk-content">
+                <div class="mk-card" style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <button type="button" class="mk-btn green" id="mkBtnSaveDaily">${ICONS.save} រក្សាទុកវត្តមាន</button>
+                  <button type="button" class="mk-btn blue" id="mkBtnThuToggle">ថ្ងៃព្រហស្បតិ៍៖ រៀន</button>
+                  <button type="button" class="mk-btn" id="mkBtnAllPresent">✓✓ វត្តមានទាំងអស់</button>
+                  <button type="button" class="mk-btn amber" id="mkBtnPickHol">📅 រើសថ្ងៃឈប់ក្នុងខែ (x)</button>
+                </div>
+                <div class="mk-card">
+                  <div class="mk-day-strip">
+                    <div class="mk-day-pill">8<br>អ</div>
+                    <div class="mk-day-pill">9<br>ព</div>
+                    <div class="mk-day-pill active" id="mkThuPill">10<br>ព្រ</div>
+                    <div class="mk-day-pill">11<br>សុ</div>
+                    <div class="mk-day-pill">12<br>ស</div>
+                    <div class="mk-day-pill sun">13<br>X (ឈប់)</div>
+                  </div>
+                </div>
+                <div class="mk-card">
+                  <div class="mk-table-wrap">
+                    <table class="mk-table">
+                      <thead>
+                        <tr><th>ល.រ</th><th>គោត្តនាម និង នាម</th><th>ស្ថានភាពវត្តមាន</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>1</td>
+                          <td style="text-align:left;font-weight:600;">កួយ បញ្ញានីត</td>
+                          <td><div class="mk-att-choice"><span class="mk-chip p-on" id="mkS1">✓ វត្តមាន</span><span class="mk-chip">P មានច្បាប់</span><span class="mk-chip">A ឥតច្បាប់</span></div></td>
+                        </tr>
+                        <tr>
+                          <td>2</td>
+                          <td style="text-align:left;font-weight:600;">ខន សត្យា</td>
+                          <td><div class="mk-att-choice"><span class="mk-chip" id="mkS2">✓ វត្តមាន</span><span class="mk-chip" id="mkS2L">P មានច្បាប់</span><span class="mk-chip">A ឥតច្បាប់</span></div></td>
+                        </tr>
+                        <tr>
+                          <td>3</td>
+                          <td style="text-align:left;font-weight:600;">ខុម សុខខាយ</td>
+                          <td><div class="mk-att-choice"><span class="mk-chip" id="mkS3">✓ វត្តមាន</span><span class="mk-chip">P មានច្បាប់</span><span class="mk-chip" id="mkS3A">A ឥតច្បាប់</span></div></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="mk-toast ok" id="mkAttToast">
+                    ✓ បានរក្សាទុកវត្តមានប្រចាំថ្ងៃ និងសមកាលកម្មរួចរាល់!
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        {
+          title: "ជំហានទី ៣៖ វត្តមានប្រចាំខែ និងប្រចាំឆ្នាំ",
+          icon: ICONS.print,
+          summary: "ចូលមើលតារាងវត្តមានប្រចាំខែ និងវត្តមានប្រចាំឆ្នាំដែលបូកសរុបស្វ័យប្រវត្តិពីប្រចាំថ្ងៃ រួចចុចបោះពុម្ព (Print) ឬនាំចេញ Excel។",
+          tip: "ពេលបោះពុម្ពវត្តមានប្រចាំឆ្នាំ តារាងនឹងចាប់ផ្ដើមភ្លាមនៅក្រោមក្បាលលិខិតទំព័រទី ១ ដោយស្វ័យប្រវត្តិ។",
+          substeps: [
+            {
+              target: "#mkNavMonthly",
+              label: "បើកផ្ទាំង «វត្តមានប្រចាំខែ»",
+              text: "ជ្រើស «វត្តមានប្រចាំខែ» ដើម្បីពិនិត្យតារាង ៣១ ថ្ងៃ (✓, P, A, X, x) និងចំនួនពេលត្រូវរៀនប្រចាំខែ។",
+              applyState: (root) => {
+                root.querySelector("#mkNavMonthly")?.classList.add("active");
+                root.querySelector("#mkNavYearly")?.classList.remove("active");
+                root.querySelector("#mkViewMonthly").style.display = "block";
+                root.querySelector("#mkViewYearly").style.display = "none";
+                root.querySelector("#mkPrintToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkNavYearly",
+              label: "បើកផ្ទាំង «វត្តមានប្រចាំឆ្នាំ»",
+              text: "ជ្រើស «វត្តមានប្រចាំឆ្នាំ» ដើម្បីមើលរបាយការណ៍សរុបអវត្តមានពីខែវិច្ឆិកា ដល់ ខែកញ្ញា។",
+              applyState: (root) => {
+                root.querySelector("#mkNavMonthly")?.classList.remove("active");
+                root.querySelector("#mkNavYearly")?.classList.add("active");
+                root.querySelector("#mkViewMonthly").style.display = "none";
+                root.querySelector("#mkViewYearly").style.display = "block";
+                root.querySelector("#mkPrintToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkBtnPrintAtt",
+              label: "ចុច «បោះពុម្ព (Print)» ឬ Excel",
+              text: "ចុច «បោះពុម្ព (Print)» សម្រាប់ក្រដាស A4 ផ្ដេកផ្លូវការ ឬចុច «នាំចេញ Excel» ដើម្បីរក្សាទុកជា Excel។",
+              applyState: (root) => {
+                root.querySelector("#mkNavMonthly")?.classList.remove("active");
+                root.querySelector("#mkNavYearly")?.classList.add("active");
+                root.querySelector("#mkViewMonthly").style.display = "none";
+                root.querySelector("#mkViewYearly").style.display = "block";
+                root.querySelector("#mkPrintToast")?.classList.add("show");
+              }
+            }
+          ],
+          render: () => `
+            <div class="mk-shell">
+              <div class="mk-sidebar">
+                <div class="mk-side-brand">គ្រប់គ្រងសិស្ស</div>
+                <div class="mk-nav-item">• វត្តមានប្រចាំថ្ងៃ</div>
+                <div class="mk-nav-item active" id="mkNavMonthly">• វត្តមានប្រចាំខែ</div>
+                <div class="mk-nav-item" id="mkNavYearly">• វត្តមានប្រចាំឆ្នាំ</div>
+              </div>
+              <div class="mk-content">
+                <div class="mk-card" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <span class="mk-btn blue">📅 ខែ ធ្នូ ២០២៦</span>
+                    <span class="mk-btn">📊 នាំចេញ Excel</span>
+                  </div>
+                  <button type="button" class="mk-btn navy" id="mkBtnPrintAtt">${ICONS.print.replace('<svg ', '<svg class="svg-ic" ')} បោះពុម្ព (Print)</button>
+                </div>
+                <div class="mk-card" id="mkViewMonthly">
+                  <div style="font-size:12px;font-weight:700;color:#0f294a;margin-bottom:6px;text-align:center;">តារាងស្រង់វត្តមានសិស្សប្រចាំខែ (គម្រូ A4 ផ្ដេក)</div>
+                  <div class="mk-table-wrap">
+                    <table class="mk-table">
+                      <thead>
+                        <tr><th>ល.រ</th><th>គោត្តនាម និង នាម</th><th>៨</th><th>៩</th><th>១០ (ព្រ)</th><th>១៣ (អា)</th><th>ច្បាប់ (P)</th><th>អត់ (A)</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>1</td><td style="text-align:left;">កួយ បញ្ញានីត</td><td>✓</td><td>✓</td><td style="color:#be123c;font-weight:700;">x</td><td style="color:#be123c;font-weight:700;">X</td><td>0</td><td>0</td></tr>
+                        <tr><td>2</td><td style="text-align:left;">ខន សត្យា</td><td>✓</td><td style="color:#b45309;font-weight:700;">P</td><td style="color:#be123c;font-weight:700;">x</td><td style="color:#be123c;font-weight:700;">X</td><td>1</td><td>0</td></tr>
+                        <tr><td>3</td><td style="text-align:left;">ខុម សុខខាយ</td><td>✓</td><td style="color:#b91c1c;font-weight:700;">A</td><td style="color:#be123c;font-weight:700;">x</td><td style="color:#be123c;font-weight:700;">X</td><td>0</td><td>1</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="mk-card" id="mkViewYearly" style="display:none;">
+                  <div style="font-size:12px;font-weight:700;color:#0f294a;margin-bottom:6px;text-align:center;">តារាងស្រង់អវត្តមានសិស្ស ឆ្នាំសិក្សា ២០២៦-២០២៧</div>
+                  <div class="mk-table-wrap">
+                    <table class="mk-table">
+                      <thead>
+                        <tr><th>ល.រ</th><th>គោត្តនាម និង នាម</th><th>វិច្ឆិកា</th><th>ធ្នូ</th><th>មករា</th><th>...</th><th>កញ្ញា</th><th>សរុបរួម</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>1</td><td style="text-align:left;">កួយ បញ្ញានីត</td><td>0</td><td>0</td><td>0</td><td>...</td><td>0</td><td style="font-weight:700;">0</td></tr>
+                        <tr><td>2</td><td style="text-align:left;">ខន សត្យា</td><td>0</td><td>1</td><td>0</td><td>...</td><td>0</td><td style="font-weight:700;">1</td></tr>
+                        <tr><td>3</td><td style="text-align:left;">ខុម សុខខាយ</td><td>1</td><td>1</td><td>0</td><td>...</td><td>0</td><td style="font-weight:700;">2</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="mk-toast ok" id="mkPrintToast">
+                  ✓ រួចរាល់សម្រាប់បោះពុម្ពលើក្រដាស A4 ផ្ដេក (Landscape)!
+                </div>
+              </div>
+            </div>
+          `
+        },
+        {
+          title: "ជំហានទី ៤៖ របៀបបញ្ចូលពិន្ទុប្រចាំខែ (ពិន្ទុសរុប / 12)",
+          icon: ICONS.calc,
+          summary: "វាយពិន្ទុតាមមុខវិជ្ជានីមួយៗ (អាចប្រើ Arrow Keys ↑↓←→ ឬ Enter រំកិលប្រអប់) ប្រព័ន្ធគណនា ពិន្ទុសរុប, មធ្យមភាគ = ពិន្ទុសរុប ÷ 12, ចំណាត់ថ្នាក់ និងនិទ្ទេសដោយស្វ័យប្រវត្តិ។",
+          tip: "មធ្យមភាគប្រចាំខែប្រើរូបមន្តថ្មី ពិន្ទុសរុប ÷ 12 (បង្ហាញ ២ ខ្ទង់ក្រោយក្បៀស ឧ. 8.33) ទាំងលើអេក្រង់ បោះពុម្ព និង Excel។",
+          substeps: [
+            {
+              target: "#mkScoreCell",
+              label: "វាយពិន្ទុក្នុងក្រឡា (Arrow / Enter)",
+              text: "ចុចលើក្រឡាពិន្ទុដើម្បីវាយលេខ (គាំទ្រលេខខ្មែរ និងអង់គ្លេស) រួចចុច Enter ឬព្រួញ ↑↓←→ ដើម្បីរំកិលក្រឡាបន្ទាប់។",
+              applyState: (root) => {
+                const c = root.querySelector("#mkScoreCell");
+                const t = root.querySelector("#mkRow1Total");
+                const a = root.querySelector("#mkRow1Avg");
+                const m = root.querySelector("#mkRow1Mention");
+                if (c) c.textContent = "9";
+                if (t) t.textContent = "99";
+                if (a) a.textContent = "8.25";
+                if (m) m.textContent = "B";
+                root.querySelector("#mkScoreToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkRow1Avg",
+              label: "គណនា «មធ្យមភាគ = ពិន្ទុសរុប ÷ 12»",
+              text: "ពេលវាយពិន្ទុរួច ប្រព័ន្ធគណនា ពិន្ទុសរុប (ឧ. 100) ចែកនឹង 12 (100 ÷ 12 = 8.33) និងរៀបចំណាត់ថ្នាក់ និទ្ទេសភ្លាមៗ។",
+              applyState: (root) => {
+                const c = root.querySelector("#mkScoreCell");
+                const t = root.querySelector("#mkRow1Total");
+                const a = root.querySelector("#mkRow1Avg");
+                const m = root.querySelector("#mkRow1Mention");
+                if (c) c.textContent = "10";
+                if (t) t.textContent = "100";
+                if (a) a.textContent = "8.33";
+                if (m) m.textContent = "B";
+                root.querySelector("#mkScoreToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkBtnPrintScore",
+              label: "បោះពុម្ព / នាំចេញ Excel",
+              text: "ចុច «បោះពុម្ព (Print)» ដើម្បីបោះពុម្ពតារាងស្រង់ពិន្ទុប្រចាំខែគម្រូផ្លូវការ A4 ផ្ដេក ឬ «នាំចេញ Excel»។",
+              applyState: (root) => {
+                const c = root.querySelector("#mkScoreCell");
+                const t = root.querySelector("#mkRow1Total");
+                const a = root.querySelector("#mkRow1Avg");
+                const m = root.querySelector("#mkRow1Mention");
+                if (c) c.textContent = "10";
+                if (t) t.textContent = "100";
+                if (a) a.textContent = "8.33";
+                if (m) m.textContent = "B";
+                root.querySelector("#mkScoreToast")?.classList.add("show");
+              }
+            }
+          ],
+          render: () => `
+            <div class="mk-shell">
+              <div class="mk-sidebar">
+                <div class="mk-side-brand">កិច្ចការរដ្ឋបាល</div>
+                <div class="mk-nav-item active">• សម្រង់ពិន្ទុប្រចាំខែ</div>
+                <div class="mk-nav-item">• ចំណាត់ថ្នាក់ប្រចាំខែ</div>
+                <div class="mk-nav-item">• តារាងកិត្តិយស</div>
+              </div>
+              <div class="mk-content">
+                <div class="mk-card" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <span class="mk-btn blue">📅 ខែ មករា</span>
+                    <span class="mk-btn">📊 នាំចេញ Excel</span>
+                  </div>
+                  <button type="button" class="mk-btn navy" id="mkBtnPrintScore">${ICONS.print.replace('<svg ', '<svg class="svg-ic" ')} បោះពុម្ព (Print)</button>
+                </div>
+                <div class="mk-formula-banner">
+                  <span>រូបមន្ត៖ មធ្យមភាគ = ពិន្ទុសរុប ÷ ១២ មុខវិជ្ជា</span>
+                  <span>ឧទាហរណ៍៖ 100 ÷ 12 = 8.33</span>
+                </div>
+                <div class="mk-card">
+                  <div class="mk-table-wrap">
+                    <table class="mk-table">
+                      <thead>
+                        <tr><th>ល.រ</th><th>គោត្តនាម-នាម</th><th>ស្ដាប់</th><th>...</th><th>វិទ្យា</th><th>សរុប</th><th>ម.ភាគ (÷12)</th><th>ថ្នាក់</th><th>និទ្ទេស</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>1</td><td style="text-align:left;font-weight:600;">កួយ បញ្ញានីត</td><td>9</td><td>...</td>
+                          <td class="mk-score-edit" id="mkScoreCell">10</td>
+                          <td style="font-weight:700;" id="mkRow1Total">100</td>
+                          <td style="font-weight:700;color:#1d4ed8;" id="mkRow1Avg">8.33</td>
+                          <td style="font-weight:700;">1</td>
+                          <td style="font-weight:700;" id="mkRow1Mention">B</td>
+                        </tr>
+                        <tr>
+                          <td>2</td><td style="text-align:left;font-weight:600;">ខន សត្យា</td><td>8</td><td>...</td><td>8</td>
+                          <td style="font-weight:700;">96</td>
+                          <td style="font-weight:700;color:#1d4ed8;">8.00</td>
+                          <td style="font-weight:700;">2</td>
+                          <td style="font-weight:700;">B</td>
+                        </tr>
+                        <tr>
+                          <td>3</td><td style="text-align:left;font-weight:600;">ខុម សុខខាយ</td><td>0</td><td>...</td><td>0</td>
+                          <td>0</td>
+                          <td style="color:#64748b;">0.00</td>
+                          <td>-</td>
+                          <td>-</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="mk-toast ok" id="mkScoreToast">
+                    ✓ រក្សាទុកពិន្ទុស្វ័យប្រវត្តិ និងគណនាមធ្យមភាគ (÷ 12) រួចរាល់!
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        {
+          title: "ជំហានទី ៥៖ ពិនិត្យ Cloud, Refresh និង Backup (JSON)",
+          icon: ICONS.cloud,
+          summary: "ពិនិត្យស្ថានភាព Cloud Realtime ពណ៌បៃតង, ចុច «Refresh ទិន្នន័យ» ពេលចង់ទាញទិន្នន័យថ្មីពីម៉ាស៊ីនផ្សេង និងទាញយក «Backup (JSON)» ទុកជាប្រចាំ។",
+          tip: "សូមទាញយក File Backup (JSON) រក្សាទុកក្នុងកុំព្យូទ័រ ឬ Google Drive រៀងរាល់សប្ដាហ៍ ដើម្បីការពារទិន្នន័យសិស្សជានិច្ច។",
+          substeps: [
+            {
+              target: "#mkCloudBadge",
+              label: "ពិនិត្យ «Cloud Realtime (Synced)»",
+              text: "សញ្ញាពណ៌បៃតងលើ «Cloud Realtime» បង្ហាញថាទិន្នន័យត្រូវបានរក្សាទុក និង Sync ឡើង Cloud ដោយជោគជ័យ។",
+              applyState: (root) => {
+                root.querySelector("#mkRefreshIcon")?.classList.remove("spin");
+                root.querySelector("#mkCloudToast")?.classList.remove("show");
+                root.querySelector("#mkBackupToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkBtnRefresh",
+              label: "ចុច «Refresh ទិន្នន័យ»",
+              text: "បើមានគ្រូផ្សេង ឬ Telegram Bot បញ្ចូលទិន្នន័យថ្មី ចុច «Refresh ទិន្នន័យ» ដើម្បីទាញទិន្នន័យចុងក្រោយមកបង្ហាញ។",
+              applyState: (root) => {
+                root.querySelector("#mkRefreshIcon")?.classList.add("spin");
+                root.querySelector("#mkCloudToast")?.classList.add("show");
+                root.querySelector("#mkBackupToast")?.classList.remove("show");
+              }
+            },
+            {
+              target: "#mkBtnBackup",
+              label: "ចុច «Backup (JSON)» ទាញយកទុក",
+              text: "ចុច «Backup (JSON)» ពណ៌បៃតងនៅរបារខាងលើ ដើម្បីទាញយកទិន្នន័យសាលាទាំងមូលទុកសុវត្ថិភាព។",
+              applyState: (root) => {
+                root.querySelector("#mkRefreshIcon")?.classList.remove("spin");
+                root.querySelector("#mkCloudToast")?.classList.remove("show");
+                root.querySelector("#mkBackupToast")?.classList.add("show");
+              }
+            }
+          ],
+          render: () => `
+            <div style="display:flex;flex-direction:column;gap:12px;padding-top:6px;">
+              <div style="font-size:12px;color:#475569;font-weight:600;">របារខាងលើនៃប្រព័ន្ធ (Top App Bar)៖</div>
+              <div class="mk-topbar">
+                <span class="mk-btn pill" id="mkCloudBadge" style="border-color:#bbf7d0;background:#f0fdf4;color:#166534;">
+                  <span class="sync-dot"></span>
+                  <span>Cloud Realtime (Synced)</span>
+                </span>
+                <button type="button" class="mk-btn pill blue" id="mkBtnRefresh">
+                  ${ICONS.refresh}
+                  <span>Refresh ទិន្នន័យ</span>
+                </button>
+                <button type="button" class="mk-btn pill" id="mkBtnBackup" style="border-color:#bbf7d0;background:#f0fdf4;color:#15803d;">
+                  ${ICONS.download}
+                  <span>Backup (JSON)</span>
+                </button>
+                <button type="button" class="mk-btn pill" style="border-color:#fed7aa;background:#fff7ed;color:#c2410c;">
+                  <span>Restore (JSON)</span>
+                </button>
+                <span class="mk-btn pill blue">
+                  <span>? របៀបប្រើប្រាស់</span>
+                </span>
+              </div>
+
+              <div class="mk-card" style="background:#f8fafc;">
+                <div style="font-size:12.5px;font-weight:700;color:#0f294a;margin-bottom:6px;">ការណែនាំសំខាន់អំពីសុវត្ថិភាពទិន្នន័យ៖</div>
+                <ul style="padding-left:18px;font-size:12px;color:#334155;display:flex;flex-direction:column;gap:5px;">
+                  <li><strong>Cloud Realtime (Synced)</strong>៖ មានន័យថាការកែវត្តមាន ឬពិន្ទុរបស់អ្នកត្រូវបានផ្ញើដល់ Cloud ហើយ។</li>
+                  <li><strong>Refresh ទិន្នន័យ</strong>៖ ប្រើដើម្បីធ្វើបច្ចុប្បន្នភាពទិន្នន័យថ្មីភ្លាមៗពីម៉ាស៊ីនដទៃ។</li>
+                  <li><strong>Backup (JSON)</strong>៖ ទាញយក File <code>.json</code> បម្រុងទុក ដោយមិនប៉ះពាល់ទិន្នន័យលើ Cloud ឡើយ។</li>
+                </ul>
+              </div>
+
+              <div class="mk-toast ok" id="mkCloudToast">
+                ✓ បានទាញយកទិន្នន័យថ្មីពី Cloud រួចរាល់!
+              </div>
+              <div class="mk-toast ok" id="mkBackupToast">
+                ✓ បានទាញយក File Backup: banloung_school_backup.json រួចរាល់!
+              </div>
+            </div>
+          `
+        }
+      ];
+
+      let currentStep = 0;
+      let currentSub = 0;
+      let isPlaying = true;
+      let timerId = null;
+
+      const stageEl = document.getElementById("mockupStage");
+      const contentEl = document.getElementById("mockupContent");
+      const ringEl = document.getElementById("spotlightRing");
+      const pointerEl = document.getElementById("pointerCursor");
+      const calloutEl = document.getElementById("pointerCallout");
+      const counterEl = document.getElementById("stepCounterPill");
+      const percentEl = document.getElementById("progressPercentPill");
+      const fillEl = document.getElementById("progressFill");
+      const titleTextEl = document.getElementById("stepTitleText");
+      const titleIconEl = document.getElementById("stepTitleIcon");
+      const summaryEl = document.getElementById("stepSummary");
+      const substepListEl = document.getElementById("substepList");
+      const tipTextEl = document.getElementById("stepTipText");
+      const btnPrev = document.getElementById("btnPrevStep");
+      const btnNext = document.getElementById("btnNextStep");
+      const btnPlayPause = document.getElementById("btnPlayPause");
+      const playPauseIcon = document.getElementById("playPauseIcon");
+      const playPauseLabel = document.getElementById("playPauseLabel");
+      const stepTabs = Array.from(document.querySelectorAll("#stepperTabs .step-tab-btn"));
+
+      function positionPointer(triggerClick) {
+        const step = STEPS[currentStep];
+        const sub = step.substeps[currentSub];
+        if (!sub) return;
+        const target = contentEl.querySelector(sub.target);
+        if (!target) {
+          ringEl.classList.remove("visible");
+          pointerEl.classList.remove("visible");
+          return;
+        }
+        const stageRect = stageEl.getBoundingClientRect();
+        const tRect = target.getBoundingClientRect();
+        const relLeft = Math.max(4, Math.min(stageRect.width - 28, tRect.left - stageRect.left));
+        const relTop = Math.max(4, Math.min(stageRect.height - 28, tRect.top - stageRect.top));
+        const ringW = Math.min(tRect.width + 10, stageRect.width - relLeft - 4);
+        const ringH = Math.min(tRect.height + 10, stageRect.height - relTop - 4);
+
+        ringEl.style.left = Math.max(4, relLeft - 5) + "px";
+        ringEl.style.top = Math.max(4, relTop - 5) + "px";
+        ringEl.style.width = Math.max(20, ringW) + "px";
+        ringEl.style.height = Math.max(20, ringH) + "px";
+        ringEl.classList.add("visible");
+
+        const ptrX = Math.max(8, Math.min(stageRect.width - 44, relLeft + ringW * 0.45));
+        const ptrY = Math.max(8, Math.min(stageRect.height - 62, relTop + ringH * 0.65));
+        pointerEl.style.left = ptrX + "px";
+        pointerEl.style.top = ptrY + "px";
+        calloutEl.textContent = sub.label;
+        // Flip callout leftwards if near right edge of stage so it never clips
+        calloutEl.style.left = (ptrX > stageRect.width * 0.55) ? "-130px" : "8px";
+        pointerEl.classList.add("visible");
+
+        if (triggerClick) {
+          pointerEl.classList.remove("clicking");
+          void pointerEl.offsetWidth;
+          pointerEl.classList.add("clicking");
+        }
+      }
+
+      function renderSubstepFocus(triggerClick) {
+        const step = STEPS[currentStep];
+        const sub = step.substeps[currentSub];
+        if (sub && typeof sub.applyState === "function") {
+          sub.applyState(contentEl);
+        }
+        Array.from(substepListEl.children).forEach((el, idx) => {
+          el.classList.toggle("active", idx === currentSub);
+        });
+        requestAnimationFrame(() => positionPointer(triggerClick));
+      }
+
+      function renderStep() {
+        const step = STEPS[currentStep];
+        const pct = Math.round(((currentStep + 1) / STEPS.length) * 100);
+        counterEl.textContent = `ជំហានទី ${["១", "២", "៣", "៤", "៥"][currentStep]} នៃ ៥`;
+        percentEl.textContent = `${pct}%`;
+        fillEl.style.width = `${pct}%`;
+
+        titleIconEl.innerHTML = step.icon;
+        titleTextEl.textContent = step.title;
+        summaryEl.textContent = step.summary;
+        tipTextEl.textContent = step.tip;
+
+        btnPrev.disabled = currentStep === 0;
+        btnNext.disabled = currentStep === STEPS.length - 1;
+
+        stepTabs.forEach((btn, idx) => {
+          btn.classList.toggle("active", idx === currentStep);
+          btn.classList.toggle("done", idx < currentStep);
+        });
+
+        contentEl.innerHTML = step.render();
+        substepListEl.innerHTML = step.substeps.map((s, idx) => `
+          <div class="substep-item ${idx === currentSub ? "active" : ""}" data-sub="${idx}">
+            <span class="substep-num">${idx + 1}</span>
+            <div>${s.text}</div>
+          </div>
+        `).join("");
+
+        Array.from(substepListEl.children).forEach(item => {
+          item.addEventListener("click", () => {
+            currentSub = Number(item.dataset.sub);
+            renderSubstepFocus(true);
+            restartAutoTimer();
+          });
+        });
+
+        renderSubstepFocus(true);
+      }
+
+      function syncPlayButton() {
+        if (isPlaying) {
+          btnPlayPause.classList.add("play-active");
+          btnPlayPause.classList.remove("play-paused");
+          playPauseIcon.innerHTML = ICONS.pause;
+          playPauseLabel.textContent = "ផ្អាក (Pause)";
+        } else {
+          btnPlayPause.classList.remove("play-active");
+          btnPlayPause.classList.add("play-paused");
+          playPauseIcon.innerHTML = ICONS.play;
+          playPauseLabel.textContent = "លេងបន្ត (Play)";
+        }
+      }
+
+      function advancePlayback() {
+        const step = STEPS[currentStep];
+        if (currentSub < step.substeps.length - 1) {
+          currentSub++;
+          renderSubstepFocus(true);
+        } else {
+          currentStep = (currentStep + 1) % STEPS.length;
+          currentSub = 0;
+          renderStep();
+        }
+      }
+
+      function restartAutoTimer() {
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        if (isPlaying) {
+          timerId = setInterval(advancePlayback, 2400);
+        }
+      }
+
+      btnPlayPause.addEventListener("click", () => {
+        isPlaying = !isPlaying;
+        syncPlayButton();
+        restartAutoTimer();
+      });
+
+      btnPrev.addEventListener("click", () => {
+        if (currentStep > 0) {
+          currentStep--;
+          currentSub = 0;
+          renderStep();
+          restartAutoTimer();
+        }
+      });
+
+      btnNext.addEventListener("click", () => {
+        if (currentStep < STEPS.length - 1) {
+          currentStep++;
+          currentSub = 0;
+          renderStep();
+          restartAutoTimer();
+        }
+      });
+
+      stepTabs.forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentStep = Number(btn.dataset.step);
+          currentSub = 0;
+          renderStep();
+          restartAutoTimer();
+        });
+      });
+
+      window.addEventListener("resize", () => positionPointer(false));
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+          btnNext.click();
+        } else if (e.key === "ArrowLeft") {
+          btnPrev.click();
+        } else if (e.key === " ") {
+          e.preventDefault();
+          btnPlayPause.click();
+        }
+      });
+
+      // Expose state helper safely (read-only UI guide, zero DB interaction)
+      window.__guideState = {
+        getState: () => ({ currentStep, currentSub, isPlaying, totalSteps: STEPS.length })
+      };
+
+      syncPlayButton();
+      renderStep();
+      restartAutoTimer();
+    })();
+  </script>
+</body>
+</html>

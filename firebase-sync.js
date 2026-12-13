@@ -38,6 +38,88 @@
   ];
   const ARRAY_TOP_LEVEL_SECTIONS = new Set(["teachers", "staffList", "examRooms", "hpvList"]);
 
+  function toAsciiDigits(str) {
+    return String(str || "").replace(/[០-៩]/g, ch => String(ch.charCodeAt(0) - 0x17E0));
+  }
+
+  function getAcademicYearStorageKey(yearStr) {
+    const ascii = toAsciiDigits(yearStr).trim();
+    const m = ascii.match(/(\d{4})\s*-\s*(\d{4})/);
+    return m ? (m[1] + "-" + m[2]) : "";
+  }
+
+  function isIsolatedAcademicYear(yearStr) {
+    const key = getAcademicYearStorageKey(yearStr);
+    if (!key) return false;
+    const startYear = parseInt(key.split("-")[0], 10);
+    return !isNaN(startYear) && startYear >= 2028;
+  }
+
+  function ensureIsolatedClassSlot(rootObj, clsObj) {
+    if (!rootObj || !clsObj || !isIsolatedAcademicYear(clsObj.academicYear)) return null;
+    const yearKey = getAcademicYearStorageKey(clsObj.academicYear);
+    if (!yearKey) return null;
+    if (!rootObj.academicYearData || typeof rootObj.academicYearData !== "object") {
+      rootObj.academicYearData = {};
+    }
+    if (!rootObj.academicYearData[yearKey] || typeof rootObj.academicYearData[yearKey] !== "object") {
+      rootObj.academicYearData[yearKey] = { classes: [] };
+    }
+    if (!Array.isArray(rootObj.academicYearData[yearKey].classes)) {
+      rootObj.academicYearData[yearKey].classes = normalizeArrayLike(rootObj.academicYearData[yearKey].classes);
+    }
+    const yrClasses = rootObj.academicYearData[yearKey].classes;
+    let slotIdx = yrClasses.findIndex(c => c && clsObj.id && c.id === clsObj.id);
+    if (slotIdx < 0 && clsObj.grade) {
+      slotIdx = yrClasses.findIndex(c => c && c.grade === clsObj.grade && getAcademicYearStorageKey(c.academicYear) === yearKey);
+    }
+    if (slotIdx < 0) {
+      slotIdx = yrClasses.length;
+      yrClasses.push(clsObj);
+    } else {
+      yrClasses[slotIdx] = clsObj;
+    }
+    return {
+      yearKey,
+      secKey: "ay_" + yearKey,
+      slotIdx,
+      basePrefix: "academicYearData/" + yearKey + "/classes/" + slotIdx
+    };
+  }
+
+  function buildCloudRootPayloadData(db) {
+    const cloned = deepClone(db) || {};
+    const baseClasses = [];
+    const mirroredIsolated = [];
+    if (Array.isArray(cloned.classes)) {
+      cloned.classes.forEach(cls => {
+        if (!cls || typeof cls !== "object") return;
+        if (isIsolatedAcademicYear(cls.academicYear)) {
+          mirroredIsolated.push(cls);
+        } else {
+          baseClasses.push(cls);
+        }
+      });
+    }
+    cloned.classes = baseClasses;
+    if (mirroredIsolated.length > 0 || (cloned.academicYearData && typeof cloned.academicYearData === "object")) {
+      const yrData = (cloned.academicYearData && typeof cloned.academicYearData === "object")
+        ? deepClone(cloned.academicYearData)
+        : {};
+      Object.keys(yrData).forEach(k => {
+        if (yrData[k] && typeof yrData[k] === "object") {
+          yrData[k].classes = normalizeArrayLike(yrData[k].classes);
+        }
+      });
+      const wrap = { academicYearData: yrData };
+      mirroredIsolated.forEach(cls => {
+        ensureIsolatedClassSlot(wrap, cls);
+      });
+      cloned.academicYearData = wrap.academicYearData;
+    }
+    return cloned;
+  }
+
   // State
   const syncState = {
     initialized: false,
@@ -191,6 +273,10 @@
       const idx = secKey.substring(2);
       if (/^\d+$/.test(idx)) return "classes/" + idx;
     }
+    if (secKey.startsWith("ay_")) {
+      const yKey = secKey.substring(3);
+      if (/^\d{4}-\d{4}$/.test(yKey)) return "academicYearData/" + yKey;
+    }
     if (TOP_LEVEL_SECTIONS.includes(secKey)) {
       return secKey;
     }
@@ -204,6 +290,12 @@
       const parts = clean.split("/");
       if (parts.length >= 2 && /^\d+$/.test(parts[1])) {
         return "c_" + parts[1];
+      }
+    }
+    if (clean.startsWith("academicYearData/")) {
+      const parts = clean.split("/");
+      if (parts.length >= 2 && /^\d{4}-\d{4}$/.test(parts[1])) {
+        return "ay_" + parts[1];
       }
     }
     const top = clean.split("/")[0];
@@ -335,8 +427,15 @@
       }
     });
     if (db && Array.isArray(db.classes)) {
-      db.classes.forEach((_, idx) => {
+      db.classes.forEach((cls, idx) => {
+        if (cls && isIsolatedAcademicYear(cls.academicYear)) return;
         const k = "c_" + idx;
+        if (!sections[k]) sections[k] = baseToken;
+      });
+    }
+    if (db && db.academicYearData && typeof db.academicYearData === "object") {
+      Object.keys(db.academicYearData).forEach(yKey => {
+        const k = "ay_" + yKey;
         if (!sections[k]) sections[k] = baseToken;
       });
     }
@@ -476,12 +575,20 @@
 
     if (targetClassIndex >= 0 && Array.isArray(data.classes) && data.classes[targetClassIndex]) {
       const clsObj = data.classes[targetClassIndex];
-      const basePrefix = "classes/" + targetClassIndex;
+      const isolatedRoute = ensureIsolatedClassSlot(data, clsObj);
+      const basePrefix = isolatedRoute ? isolatedRoute.basePrefix : ("classes/" + targetClassIndex);
+      const secKey = isolatedRoute ? isolatedRoute.secKey : ("c_" + targetClassIndex);
       updatedClassId = clsObj.id || targetClassId || null;
-      updatedClassIndex = targetClassIndex;
-      sections["c_" + targetClassIndex] = true;
+      updatedClassIndex = isolatedRoute ? null : targetClassIndex;
+      sections[secKey] = true;
 
-      if (explicitSubPaths) {
+      const baseCls = isolatedRoute
+        ? ((cloudBaseline && cloudBaseline.academicYearData && cloudBaseline.academicYearData[isolatedRoute.yearKey] && Array.isArray(cloudBaseline.academicYearData[isolatedRoute.yearKey].classes))
+          ? cloudBaseline.academicYearData[isolatedRoute.yearKey].classes[isolatedRoute.slotIdx]
+          : null)
+        : ((cloudBaseline && Array.isArray(cloudBaseline.classes)) ? cloudBaseline.classes[targetClassIndex] : null);
+
+      if (explicitSubPaths && (!isolatedRoute || baseCls)) {
         explicitSubPaths.forEach(sub => {
           const cleanSub = String(sub).replace(/^\/+/, "");
           if (!cleanSub) return;
@@ -498,7 +605,6 @@
         });
       } else {
         // Diff class keys cleanly against cloudBaseline
-        const baseCls = (cloudBaseline && Array.isArray(cloudBaseline.classes)) ? cloudBaseline.classes[targetClassIndex] : null;
         if (!baseCls) {
           patches[basePrefix] = sanitizeForFirebase(clsObj);
         } else {
@@ -528,6 +634,33 @@
 
     if (Array.isArray(data.classes)) {
       data.classes.forEach((cls, idx) => {
+        if (!cls || typeof cls !== "object") return;
+        const isolatedRoute = ensureIsolatedClassSlot(data, cls);
+        if (isolatedRoute) {
+          const baseYrCls = (cloudBaseline && cloudBaseline.academicYearData && cloudBaseline.academicYearData[isolatedRoute.yearKey] && Array.isArray(cloudBaseline.academicYearData[isolatedRoute.yearKey].classes))
+            ? cloudBaseline.academicYearData[isolatedRoute.yearKey].classes[isolatedRoute.slotIdx]
+            : null;
+          if (!baseYrCls) {
+            patches[isolatedRoute.basePrefix] = sanitizeForFirebase(cls);
+            sections[isolatedRoute.secKey] = true;
+            updatedClassId = cls.id || null;
+            return;
+          }
+          const allIsoKeys = new Set([...Object.keys(cls || {}), ...Object.keys(baseYrCls || {})]);
+          let isoChanged = false;
+          allIsoKeys.forEach(k => {
+            if (!deepEqualJson(cls[k], baseYrCls[k])) {
+              patches[isolatedRoute.basePrefix + "/" + k] = sanitizeForFirebase(cls[k] === undefined ? null : cls[k]);
+              isoChanged = true;
+            }
+          });
+          if (isoChanged) {
+            sections[isolatedRoute.secKey] = true;
+            updatedClassId = cls.id || null;
+          }
+          return;
+        }
+
         const baseCls = (cloudBaseline && Array.isArray(cloudBaseline.classes)) ? cloudBaseline.classes[idx] : null;
         if (!baseCls) {
           patches["classes/" + idx] = sanitizeForFirebase(cls);
@@ -570,7 +703,19 @@
           if (data[sec] !== undefined) pending.sections[sec] = 1;
         });
         if (Array.isArray(data.classes)) {
-          data.classes.forEach((_, idx) => { pending.sections["c_" + idx] = 1; });
+          data.classes.forEach((cls, idx) => {
+            if (cls && isIsolatedAcademicYear(cls.academicYear)) {
+              const yKey = getAcademicYearStorageKey(cls.academicYear);
+              if (yKey) pending.sections["ay_" + yKey] = 1;
+            } else {
+              pending.sections["c_" + idx] = 1;
+            }
+          });
+        }
+        if (data.academicYearData && typeof data.academicYearData === "object") {
+          Object.keys(data.academicYearData).forEach(yKey => {
+            pending.sections["ay_" + yKey] = 1;
+          });
         }
         savePendingState(pending);
       } else {
@@ -689,14 +834,20 @@
           clearPendingQueue();
           return;
         }
+        const rootDb = buildCloudRootPayloadData(currentDb);
         const sectionsObj = {};
         TOP_LEVEL_SECTIONS.forEach(sec => {
-          if (currentDb[sec] !== undefined) sectionsObj[sec] = writeId;
+          if (rootDb[sec] !== undefined) sectionsObj[sec] = writeId;
         });
-        if (Array.isArray(currentDb.classes)) {
-          currentDb.classes.forEach((_, idx) => { sectionsObj["c_" + idx] = writeId; });
+        if (Array.isArray(rootDb.classes)) {
+          rootDb.classes.forEach((_, idx) => { sectionsObj["c_" + idx] = writeId; });
         }
-        const payload = Object.assign({}, sanitizeForFirebase(currentDb), {
+        if (rootDb.academicYearData && typeof rootDb.academicYearData === "object") {
+          Object.keys(rootDb.academicYearData).forEach(yKey => {
+            sectionsObj["ay_" + yKey] = writeId;
+          });
+        }
+        const payload = Object.assign({}, sanitizeForFirebase(rootDb), {
           _syncMeta: {
             lastUpdatedAt: nowIso,
             serverTime: firebase.database.ServerValue.TIMESTAMP,
@@ -708,7 +859,7 @@
         });
         await schoolDbRef.set(payload);
 
-        setCloudBaseline(currentDb);
+        setCloudBaseline(rootDb);
         saveLastAppliedMeta({
           lastUpdatedAt: nowIso,
           serverTime: Date.now(),
@@ -1157,6 +1308,28 @@
             targetDb.classes = targetDb.classes || [];
             targetDb.classes[idx] = normalizedCls;
           }
+        } else if (secKey.startsWith("ay_")) {
+          const yKey = secKey.substring(3);
+          if (/^\d{4}-\d{4}$/.test(yKey)) {
+            const normYearObj = (exists && val && typeof val === "object")
+              ? {
+                  classes: normalizeArrayLike(val.classes).map(normalizeSingleClassObject),
+                  updatedAt: val.updatedAt || null
+                }
+              : { classes: [] };
+            cloudBaseline.academicYearData = cloudBaseline.academicYearData || {};
+            cloudBaseline.academicYearData[yKey] = deepClone(normYearObj);
+            targetDb.academicYearData = targetDb.academicYearData || {};
+            targetDb.academicYearData[yKey] = normYearObj;
+            if (typeof window.normalizeSchoolDatabase !== "function") {
+              targetDb.classes = (Array.isArray(targetDb.classes) ? targetDb.classes : []).filter(
+                c => !(c && getAcademicYearStorageKey(c.academicYear) === yKey)
+              );
+              normYearObj.classes.forEach(c => {
+                if (c) targetDb.classes.push(c);
+              });
+            }
+          }
         } else if (TOP_LEVEL_SECTIONS.includes(secKey)) {
           let normVal = val;
           if (ARRAY_TOP_LEVEL_SECTIONS.has(secKey)) {
@@ -1499,15 +1672,21 @@
     const writeId = "w_" + Date.now() + "_" + Math.random().toString(36).substring(2, 8);
     sessionWriteIds.add(writeId);
     const nowIso = new Date().toISOString();
+    const rootData = buildCloudRootPayloadData(data);
     const sectionsObj = {};
     TOP_LEVEL_SECTIONS.forEach(sec => {
-      if (data[sec] !== undefined) sectionsObj[sec] = writeId;
+      if (rootData[sec] !== undefined) sectionsObj[sec] = writeId;
     });
-    if (Array.isArray(data.classes)) {
-      data.classes.forEach((_, idx) => { sectionsObj["c_" + idx] = writeId; });
+    if (Array.isArray(rootData.classes)) {
+      rootData.classes.forEach((_, idx) => { sectionsObj["c_" + idx] = writeId; });
+    }
+    if (rootData.academicYearData && typeof rootData.academicYearData === "object") {
+      Object.keys(rootData.academicYearData).forEach(yKey => {
+        sectionsObj["ay_" + yKey] = writeId;
+      });
     }
 
-    const payload = Object.assign({}, sanitizeForFirebase(data), {
+    const payload = Object.assign({}, sanitizeForFirebase(rootData), {
       _syncMeta: {
         lastUpdatedAt: nowIso,
         importedAt: nowIso,
@@ -1521,7 +1700,7 @@
 
     await schoolDbRef.set(payload);
     clearPendingQueue();
-    setCloudBaseline(data);
+    setCloudBaseline(rootData);
     saveLastAppliedMeta({
       lastUpdatedAt: nowIso,
       serverTime: Date.now(),

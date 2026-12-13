@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-version" content="20261213_022730_f546f20">
+  <meta name="app-version" content="20261213_030625_8c6794d">
   <title>ប្រព័ន្ធគ្រប់គ្រងសាលាបឋមសិក្សា បាន្លួង - Ban Loung Primary School</title>
   
   <!-- Google Fonts: Battambang, Kantumruy Pro, Moul, Siemreap -->
@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Main Stylesheet (with cache-buster) -->
-  <link rel="stylesheet" href="style.css?v=20261213_022730_f546f20">
+  <link rel="stylesheet" href="style.css?v=20261213_030625_8c6794d">
 
   <!-- Universal Direct Inline Print Style to preserve 100% colors, hide UI chrome, and format A4 cleanly -->
   <style id="appUniversalPrintStyle">
@@ -402,9 +402,138 @@
       }
     }
     @media print {
-      .btn-landing-guide {
+      .btn-landing-guide,
+      .year-unlock-overlay {
         display: none !important;
       }
+    }
+    .landing-year-select {
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-family: 'Kantumruy Pro', var(--font-battambang), sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+      padding: 2px 4px;
+      border-radius: 6px;
+    }
+    .landing-year-select option {
+      background: #0f294a;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .landing-year-pill span {
+      white-space: nowrap;
+    }
+    @media (max-width: 768px) {
+      .landing-header-actions .landing-year-pill {
+        display: inline-flex !important;
+        flex-wrap: nowrap !important;
+        white-space: nowrap !important;
+        font-size: 11px;
+        padding: 4px 8px;
+        gap: 4px;
+      }
+      .landing-header-actions .landing-year-pill > span {
+        display: none;
+      }
+      .landing-year-select {
+        font-size: 11px;
+        padding: 1px 2px;
+      }
+    }
+    /* Academic Year Unlock Modal */
+    .year-unlock-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      z-index: 100000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .year-unlock-card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 18px;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+      overflow: hidden;
+      font-family: 'Kantumruy Pro', var(--font-battambang), sans-serif;
+      animation: yearUnlockPop 0.22s ease;
+    }
+    @keyframes yearUnlockPop {
+      from { opacity: 0; transform: scale(0.95) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .year-unlock-head {
+      background: linear-gradient(135deg, #0f294a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .year-unlock-head h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .year-unlock-close {
+      background: rgba(255, 255, 255, 0.16);
+      border: none;
+      color: #ffffff;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 18px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .year-unlock-body {
+      padding: 18px 20px;
+    }
+    .year-unlock-notice {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+      line-height: 1.5;
+    }
+    .year-unlock-error {
+      display: none;
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #b91c1c;
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-top: 10px;
+    }
+    .year-unlock-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 14px 20px;
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
     }
   </style>
 </head>
@@ -636,7 +765,13 @@
           <label><i class="fa fa-calendar"></i> ឆ្នាំសិក្សា៖</label>
           <select id="yearSelector" class="year-select">
             <option value="២០២៦-២០២៧" selected>២០២៦-២០២៧</option>
-            <option value="២០២៧-២០២៨">២០២៧-២០២៨</option>
+            <option value="២០២៧-២០២៨">២០២៧-២០២៨ 🔒</option>
+            <option value="២០២៨-២០២៩">២០២៨-២០២៩ 🔒</option>
+            <option value="២០២៩-២០៣០">២០២៩-២០៣០ 🔒</option>
+            <option value="២០៣០-២០៣១">២០៣០-២០៣១ 🔒</option>
+            <option value="២០៣១-២០៣២">២០៣១-២០៣២ 🔒</option>
+            <option value="២០៣២-២០៣៣">២០៣២-២០៣៣ 🔒</option>
+            <option value="២០៣៣-២០៣៤">២០៣៣-២០៣៤ 🔒</option>
           </select>
         </div>
       </div>
@@ -957,6 +1092,12 @@
               <option value="2026" selected>២០២៦ (2026)</option>
               <option value="2027">២០២៧ (2027)</option>
               <option value="2028">២០២៨ (2028)</option>
+              <option value="2029">២០២៩ (2029)</option>
+              <option value="2030">២០៣០ (2030)</option>
+              <option value="2031">២០៣១ (2031)</option>
+              <option value="2032">២០៣២ (2032)</option>
+              <option value="2033">២០៣៣ (2033)</option>
+              <option value="2034">២០៣៤ (2034)</option>
             </select>
           </div>
 
@@ -2270,7 +2411,18 @@
       <div class="landing-header-actions">
         <span class="landing-year-pill">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          ឆ្នាំសិក្សា <strong id="landingHeaderYear">២០២៦-២០២៧</strong>
+          <span>ឆ្នាំសិក្សា៖</span>
+          <select id="landingYearSelector" class="landing-year-select" aria-label="ជ្រើសរើសឆ្នាំសិក្សា" onchange="window.requestAcademicYearChange && window.requestAcademicYearChange(this.value, this)">
+            <option value="២០២៦-២០២៧" selected>២០២៦-២០២៧</option>
+            <option value="២០២៧-២០២៨">២០២៧-២០២៨ 🔒</option>
+            <option value="២០២៨-២០២៩">២០២៨-២០២៩ 🔒</option>
+            <option value="២០២៩-២០៣០">២០២៩-២០៣០ 🔒</option>
+            <option value="២០៣០-២០៣១">២០៣០-២០៣១ 🔒</option>
+            <option value="២០៣១-២០៣២">២០៣១-២០៣២ 🔒</option>
+            <option value="២០៣២-២០៣៣">២០៣២-២០៣៣ 🔒</option>
+            <option value="២០៣៣-២០៣៤">២០៣៣-២០៣៤ 🔒</option>
+          </select>
+          <strong id="landingHeaderYear" style="display: none;">២០២៦-២០២៧</strong>
         </span>
       </div>
     </div>
@@ -2716,20 +2868,60 @@
   </div>
 </div>
 
-  <script>window.__APP_VERSION__ = "20261213_022730_f546f20";</script>
-  <script src="pdf.min.js?v=20261213_022730_f546f20"></script>
-  <script src="qrcode.min.js?v=20261213_022730_f546f20"></script>
-  <script src="qrcode.js?v=20261213_022730_f546f20"></script>
-  <script src="jsqr.min.js?v=20261213_022730_f546f20"></script>
-  <script src="data.js?v=20261213_022730_f546f20"></script>
-  <script src="library.js?v=20261213_022730_f546f20"></script>
-  <script src="school_reports.js?v=20261213_022730_f546f20"></script>
+<!-- ========================================================================== -->
+<!-- MODAL: ACADEMIC YEAR UNLOCK PASSWORD (ដោះសោឆ្នាំសិក្សាអនាគត ២០២៧-២០៣៤) -->
+<!-- ========================================================================== -->
+<div class="year-unlock-overlay no-print" id="academicYearUnlockModal" role="dialog" aria-modal="true" aria-labelledby="yearUnlockModalTitle">
+  <div class="year-unlock-card">
+    <div class="year-unlock-head">
+      <h3 id="yearUnlockModalTitle">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>ដោះសោឆ្នាំសិក្សា <span id="yearUnlockTargetLabel">២០២៧-២០២៨</span></span>
+      </h3>
+      <button type="button" class="year-unlock-close" onclick="window.cancelAcademicYearUnlock && window.cancelAcademicYearUnlock()" aria-label="បិទ">&times;</button>
+    </div>
+    <form onsubmit="window.verifyAcademicYearUnlock && window.verifyAcademicYearUnlock(event)">
+      <div class="year-unlock-body">
+        <div class="year-unlock-notice">
+          🔒 ឆ្នាំសិក្សាអនាគតត្រូវបានចាក់សោដើម្បីការពារទិន្នន័យឆ្នាំ <strong>២០២៦-២០២៧</strong>។ សូមបញ្ចូលលេខសម្ងាត់ដើម្បីបើកប្រើប្រាស់ឆ្នាំសិក្សានេះ។
+        </div>
+        <label for="yearUnlockPasswordInput" style="display: block; font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 6px;">
+          លេខសម្ងាត់ដោះសោ (Password)៖
+        </label>
+        <div style="position: relative; display: flex; align-items: center;">
+          <input type="password" id="yearUnlockPasswordInput" class="form-control" style="width: 100%; padding: 10px 42px 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px;" placeholder="បញ្ចូលលេខសម្ងាត់..." autocomplete="off">
+          <button type="button" onclick="window.toggleYearUnlockPasswordVisibility && window.toggleYearUnlockPasswordVisibility()" style="position: absolute; right: 8px; background: transparent; border: none; color: #64748b; cursor: pointer; padding: 6px; display: inline-flex; align-items: center;" title="បង្ហាញ / លាក់លេខសម្ងាត់">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="yearUnlockEyeIcon"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div class="year-unlock-error" id="yearUnlockErrorMsg"></div>
+      </div>
+      <div class="year-unlock-actions">
+        <button type="button" class="btn btn-secondary" id="btnCancelYearUnlock" onclick="window.cancelAcademicYearUnlock && window.cancelAcademicYearUnlock()">
+          បោះបង់ (Cancel)
+        </button>
+        <button type="submit" class="btn btn-primary" id="btnConfirmYearUnlock" style="background: #1d4ed8; border-color: #1d4ed8;">
+          <i class="fa-solid fa-unlock-keyhole"></i> ដោះសោ
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+  <script>window.__APP_VERSION__ = "20261213_030625_8c6794d";</script>
+  <script src="pdf.min.js?v=20261213_030625_8c6794d"></script>
+  <script src="qrcode.min.js?v=20261213_030625_8c6794d"></script>
+  <script src="qrcode.js?v=20261213_030625_8c6794d"></script>
+  <script src="jsqr.min.js?v=20261213_030625_8c6794d"></script>
+  <script src="data.js?v=20261213_030625_8c6794d"></script>
+  <script src="library.js?v=20261213_030625_8c6794d"></script>
+  <script src="school_reports.js?v=20261213_030625_8c6794d"></script>
   <!-- Firebase Realtime Database SDK & Sync Manager -->
-  <script src="firebase-app-compat.js?v=20261213_022730_f546f20"></script>
-  <script src="firebase-database-compat.js?v=20261213_022730_f546f20"></script>
-  <script src="firebase-sync.js?v=20261213_022730_f546f20"></script>
-  <script src="auth.js?v=20261213_022730_f546f20"></script>
-  <script src="app.js?v=20261213_022730_f546f20"></script>
+  <script src="firebase-app-compat.js?v=20261213_030625_8c6794d"></script>
+  <script src="firebase-database-compat.js?v=20261213_030625_8c6794d"></script>
+  <script src="firebase-sync.js?v=20261213_030625_8c6794d"></script>
+  <script src="auth.js?v=20261213_030625_8c6794d"></script>
+  <script src="app.js?v=20261213_030625_8c6794d"></script>
 
 </body>
 </html>

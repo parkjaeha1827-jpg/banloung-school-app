@@ -35,6 +35,358 @@ window.state = state;
 var _firebaseCloudSyncInitialized = false;
 window._firebaseCloudSyncInitialized = false;
 
+const DEFAULT_ACADEMIC_YEAR = "២០២៦-២០២៧";
+const ACADEMIC_YEARS_LIST = [
+  "២០២៦-២០២៧",
+  "២០២៧-២០២៨",
+  "២០២៨-២០២៩",
+  "២០២៩-២០៣០",
+  "២០៣០-២០៣១",
+  "២០៣១-២០៣២",
+  "២០៣២-២០៣៣",
+  "២០៣៣-២០៣៤"
+];
+const ACADEMIC_YEAR_UNLOCK_PIN = "dara1827";
+const UNLOCKED_YEARS_SESSION_KEY = "banloung_unlocked_years_session";
+let _pendingYearUnlock = null;
+
+function toAsciiDigitsLocal(str) {
+  return String(str || "").replace(/[០-៩]/g, ch => String(ch.charCodeAt(0) - 0x17E0));
+}
+
+function parseAcademicStartYear(academicYear, fallbackYear = 2026) {
+  const ascii = toAsciiDigitsLocal(academicYear || DEFAULT_ACADEMIC_YEAR);
+  const m = ascii.match(/(\d{4})/);
+  const parsed = m ? parseInt(m[1], 10) : NaN;
+  return !isNaN(parsed) && parsed >= 2000 ? parsed : fallbackYear;
+}
+
+function getAcademicYearStorageKey(academicYear) {
+  const ascii = toAsciiDigitsLocal(academicYear).trim();
+  const m = ascii.match(/(\d{4})\s*-\s*(\d{4})/);
+  return m ? `${m[1]}-${m[2]}` : "";
+}
+
+function isIsolatedAcademicYearLocal(academicYear) {
+  const startYear = parseAcademicStartYear(academicYear, 2026);
+  return startYear >= 2028;
+}
+
+function isAcademicYearLocked(year) {
+  return Boolean(year) && year !== DEFAULT_ACADEMIC_YEAR;
+}
+
+function getUnlockedAcademicYearsSession() {
+  try {
+    const raw = sessionStorage.getItem(UNLOCKED_YEARS_SESSION_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function isAcademicYearUnlocked(year) {
+  if (!isAcademicYearLocked(year)) return true;
+  return getUnlockedAcademicYearsSession().includes(year);
+}
+
+function markAcademicYearUnlocked(year) {
+  if (!year || !isAcademicYearLocked(year)) return;
+  try {
+    const unlocked = getUnlockedAcademicYearsSession();
+    if (!unlocked.includes(year)) {
+      unlocked.push(year);
+      sessionStorage.setItem(UNLOCKED_YEARS_SESSION_KEY, JSON.stringify(unlocked));
+    }
+  } catch (e) {}
+}
+
+function buildAcademicYearOptionLabel(year) {
+  if (!isAcademicYearLocked(year)) return year;
+  return isAcademicYearUnlocked(year) ? `${year} 🔓` : `${year} 🔒`;
+}
+
+function renderAllAcademicYearSelectors() {
+  const years = ACADEMIC_YEARS_LIST;
+  const active = years.includes(state.activeYear) && isAcademicYearUnlocked(state.activeYear)
+    ? state.activeYear
+    : DEFAULT_ACADEMIC_YEAR;
+  state.activeYear = active;
+
+  ["yearSelector", "landingYearSelector", "classesYearSelect"].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    sel.innerHTML = years.map(y =>
+      `<option value="${y}" ${y === active ? "selected" : ""}>${buildAcademicYearOptionLabel(y)}</option>`
+    ).join("");
+    sel.value = active;
+  });
+
+  const elHeaderYear = document.getElementById("landingHeaderYear");
+  if (elHeaderYear) elHeaderYear.textContent = active;
+}
+
+function ensureClassesForAcademicYear(db, academicYear) {
+  if (!db || !academicYear || !isIsolatedAcademicYearLocal(academicYear)) return [];
+  const yearKey = getAcademicYearStorageKey(academicYear);
+  if (!yearKey) return [];
+  const startYear = parseAcademicStartYear(academicYear, 2028);
+
+  if (!db.academicYearData || typeof db.academicYearData !== "object") {
+    db.academicYearData = {};
+  }
+  if (!db.academicYearData[yearKey] || typeof db.academicYearData[yearKey] !== "object") {
+    db.academicYearData[yearKey] = { classes: [] };
+  }
+  if (!Array.isArray(db.academicYearData[yearKey].classes)) {
+    db.academicYearData[yearKey].classes = [];
+  }
+
+  const yrClasses = db.academicYearData[yearKey].classes;
+  if (yrClasses.length === 0) {
+    const gradeTemplates = [
+      { grade: "ថ្នាក់មត្តេយ្យ", name: "ថ្នាក់មត្តេយ្យ" },
+      { grade: "ថ្នាក់ទី១", name: "ថ្នាក់ទី១" },
+      { grade: "ថ្នាក់ទី២", name: "ថ្នាក់ទី២" },
+      { grade: "ថ្នាក់ទី៣", name: "ថ្នាក់ទី៣" },
+      { grade: "ថ្នាក់ទី៤", name: "ថ្នាក់ទី៤" },
+      { grade: "ថ្នាក់ទី៥", name: "ថ្នាក់ទី៥" },
+      { grade: "ថ្នាក់ទី៦", name: "ថ្នាក់ទី៦" }
+    ];
+    const baseSource = Array.isArray(db.classes) ? db.classes : [];
+    gradeTemplates.forEach(tpl => {
+      const refCls = baseSource.find(c => c && c.grade === tpl.grade);
+      yrClasses.push({
+        id: `CLS_${startYear}_${tpl.grade}`,
+        grade: tpl.grade,
+        name: tpl.name,
+        academicYear: academicYear,
+        teacher: (refCls && refCls.teacher) || "",
+        teacherName: (refCls && refCls.teacherName) || "",
+        homeroomTeacher: (refCls && refCls.homeroomTeacher) || "",
+        password: (refCls && refCls.password) || "",
+        students: [],
+        attendanceRecords: {},
+        monthlyDates: {},
+        extraHolidays: {},
+        scores: {},
+        semesterScores: { "1": {}, "2": {} },
+        semesterExtractData: { "1": {}, "2": {} },
+        semesterExtractAnnual: {},
+        totalStudents: 0,
+        femaleStudents: 0,
+        maleStudents: 0
+      });
+    });
+  }
+
+  if (!Array.isArray(db.classes)) db.classes = [];
+  yrClasses.forEach(yrCls => {
+    if (!yrCls) return;
+    if (!db.classes.some(c => c && c.id === yrCls.id)) {
+      db.classes.push(yrCls);
+    }
+  });
+  return yrClasses;
+}
+
+function syncAttendanceYearForAcademicYear(academicYear) {
+  const startYear = parseAcademicStartYear(academicYear, 2026);
+  const month = parseInt(state.activeAttendanceMonth, 10) || (_initMonth || 11);
+  // Cambodian school year spans Nov-Dec (startYear) and Jan-Oct (startYear + 1)
+  const targetCalYear = month >= 11 ? startYear : (startYear + 1);
+  const day = parseInt((state.activeAttendanceDate || "").split("-")[2], 10) || (_initDay || 1);
+  const maxDays = new Date(targetCalYear, month, 0).getDate();
+  const safeDay = Math.min(Math.max(1, day), maxDays);
+
+  state.activeAttendanceYear = targetCalYear;
+  state.activeAttendanceDate = `${targetCalYear}-${String(month).padStart(2, "0")}-${String(safeDay).padStart(2, "0")}`;
+
+  const attDate = document.getElementById("attDatePicker");
+  if (attDate) attDate.value = state.activeAttendanceDate;
+  const ySel = document.getElementById("monthlyYearSelect");
+  if (ySel) {
+    if (!ySel.querySelector(`option[value="${targetCalYear}"]`)) {
+      const opt = document.createElement("option");
+      opt.value = String(targetCalYear);
+      opt.textContent = `${toKhmerNum(targetCalYear)} (${targetCalYear})`;
+      ySel.appendChild(opt);
+    }
+    ySel.value = String(targetCalYear);
+  }
+}
+
+function applyActiveAcademicYearChange(targetYear) {
+  if (!ACADEMIC_YEARS_LIST.includes(targetYear) || !isAcademicYearUnlocked(targetYear)) {
+    renderAllAcademicYearSelectors();
+    return;
+  }
+
+  state.activeYear = targetYear;
+  try { localStorage.setItem("banloung_active_year", state.activeYear); } catch (e) {}
+
+  if (state.db && isIsolatedAcademicYearLocal(targetYear)) {
+    ensureClassesForAcademicYear(state.db, targetYear);
+    try { localStorage.setItem("banloung_school_db", JSON.stringify(state.db)); } catch (e) {}
+  }
+
+  syncAttendanceYearForAcademicYear(targetYear);
+
+  const classes = getClassesForYear(state.activeYear);
+  if (classes.length > 0) {
+    let chosen = classes[0];
+    if (window.authSystem && typeof window.authSystem.isAdmin === "function" && !window.authSystem.isAdmin()) {
+      const allowedGrade = typeof window.authSystem.getAllowedGrade === "function" ? window.authSystem.getAllowedGrade() : null;
+      if (allowedGrade) {
+        chosen = classes.find(c => c.grade === allowedGrade) || chosen;
+      }
+    }
+    state.activeClassId = chosen.id;
+    try { localStorage.setItem("banloung_active_class_id", state.activeClassId); } catch (e) {}
+  } else {
+    state.activeClassId = null;
+  }
+
+  renderAllAcademicYearSelectors();
+  if (window.authSystem && typeof window.authSystem.updateLandingScreenStats === "function") {
+    try { window.authSystem.updateLandingScreenStats(); } catch (e) {}
+  }
+  renderApp();
+}
+
+function openAcademicYearUnlockModal(targetYear, previousYear) {
+  _pendingYearUnlock = {
+    targetYear,
+    previousYear: previousYear || state.activeYear || DEFAULT_ACADEMIC_YEAR
+  };
+  renderAllAcademicYearSelectors();
+
+  const modal = document.getElementById("academicYearUnlockModal");
+  const label = document.getElementById("yearUnlockTargetLabel");
+  const input = document.getElementById("yearUnlockPasswordInput");
+  const errEl = document.getElementById("yearUnlockErrorMsg");
+  const eyeIcon = document.getElementById("yearUnlockEyeIcon");
+
+  if (!modal) {
+    cancelAcademicYearUnlock(true);
+    return;
+  }
+  if (label) label.textContent = targetYear;
+  if (input) {
+    input.value = "";
+    input.type = "password";
+  }
+  if (eyeIcon) eyeIcon.style.color = "#64748b";
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.style.display = "none";
+  }
+  modal.style.display = "flex";
+  setTimeout(() => {
+    if (input) input.focus();
+  }, 40);
+}
+
+function requestAcademicYearChange(targetYear, triggerEl = null) {
+  const prevYear = (state && ACADEMIC_YEARS_LIST.includes(state.activeYear) && isAcademicYearUnlocked(state.activeYear))
+    ? state.activeYear
+    : DEFAULT_ACADEMIC_YEAR;
+
+  if (!targetYear || !ACADEMIC_YEARS_LIST.includes(targetYear)) {
+    if (triggerEl) triggerEl.value = prevYear;
+    renderAllAcademicYearSelectors();
+    return false;
+  }
+  if (targetYear === prevYear) {
+    renderAllAcademicYearSelectors();
+    return true;
+  }
+  if (isAcademicYearLocked(targetYear) && !isAcademicYearUnlocked(targetYear)) {
+    if (triggerEl) triggerEl.value = prevYear;
+    openAcademicYearUnlockModal(targetYear, prevYear);
+    return false;
+  }
+
+  applyActiveAcademicYearChange(targetYear);
+  return true;
+}
+
+function verifyAcademicYearUnlock(event) {
+  if (event && typeof event.preventDefault === "function") event.preventDefault();
+  if (!_pendingYearUnlock) {
+    cancelAcademicYearUnlock(false);
+    return;
+  }
+
+  const { targetYear, previousYear } = _pendingYearUnlock;
+  const input = document.getElementById("yearUnlockPasswordInput");
+  const errEl = document.getElementById("yearUnlockErrorMsg");
+  const pwd = input ? input.value.trim() : "";
+
+  if (pwd !== ACADEMIC_YEAR_UNLOCK_PIN) {
+    // Keep all selects strictly on previously active unlocked year
+    state.activeYear = previousYear || DEFAULT_ACADEMIC_YEAR;
+    renderAllAcademicYearSelectors();
+    if (errEl) {
+      errEl.textContent = "លេខសម្ងាត់មិនត្រឹមត្រូវ";
+      errEl.style.display = "block";
+    }
+    showAttendanceToast("លេខសម្ងាត់មិនត្រឹមត្រូវ", "danger");
+    if (input) {
+      input.focus();
+      input.select();
+    }
+    return;
+  }
+
+  markAcademicYearUnlocked(targetYear);
+  _pendingYearUnlock = null;
+  const modal = document.getElementById("academicYearUnlockModal");
+  if (modal) modal.style.display = "none";
+
+  applyActiveAcademicYearChange(targetYear);
+  showAttendanceToast(`បានដោះសោឆ្នាំសិក្សា ${targetYear} ដោយជោគជ័យ!`, "success");
+}
+
+function cancelAcademicYearUnlock(showErrorNotice = true) {
+  const prevYear = (_pendingYearUnlock && _pendingYearUnlock.previousYear) || state.activeYear || DEFAULT_ACADEMIC_YEAR;
+  _pendingYearUnlock = null;
+
+  const modal = document.getElementById("academicYearUnlockModal");
+  if (modal) modal.style.display = "none";
+
+  state.activeYear = (ACADEMIC_YEARS_LIST.includes(prevYear) && isAcademicYearUnlocked(prevYear))
+    ? prevYear
+    : DEFAULT_ACADEMIC_YEAR;
+  try { localStorage.setItem("banloung_active_year", state.activeYear); } catch (e) {}
+  renderAllAcademicYearSelectors();
+
+  if (showErrorNotice) {
+    showAttendanceToast("លេខសម្ងាត់មិនត្រឹមត្រូវ", "danger");
+  }
+}
+
+function toggleYearUnlockPasswordVisibility() {
+  const input = document.getElementById("yearUnlockPasswordInput");
+  const eyeIcon = document.getElementById("yearUnlockEyeIcon");
+  if (!input) return;
+  if (input.type === "password") {
+    input.type = "text";
+    if (eyeIcon) eyeIcon.style.color = "#1d4ed8";
+  } else {
+    input.type = "password";
+    if (eyeIcon) eyeIcon.style.color = "#64748b";
+  }
+}
+
+window.requestAcademicYearChange = requestAcademicYearChange;
+window.verifyAcademicYearUnlock = verifyAcademicYearUnlock;
+window.cancelAcademicYearUnlock = cancelAcademicYearUnlock;
+window.toggleYearUnlockPasswordVisibility = toggleYearUnlockPasswordVisibility;
+window.renderAllAcademicYearSelectors = renderAllAcademicYearSelectors;
+
 // Global Undo History System (សម្រាប់ត្រឡប់ទិន្នន័យមកវិញ)
 window._undoHistory = {
   students: {},       // classId -> array of snapshots
@@ -73,6 +425,7 @@ function initBanLoungApp() {
       console.error("[Auth] Initialization error:", e);
     }
   }
+  renderAllAcademicYearSelectors();
 
   // 4. Resolve saved active tab, subtabs, and academic year/class from hash, query param, or localStorage
   let initialTargetTab = "dashboard";
@@ -192,10 +545,10 @@ function normalizeSchoolDatabase(db) {
   if (!db.schoolInfo || typeof db.schoolInfo !== "object") {
     db.schoolInfo = (initData && initData.schoolInfo)
       ? JSON.parse(JSON.stringify(initData.schoolInfo))
-      : { currentAcademicYear: "២០២៦-២០២៧", academicYears: ["២០២៦-២០២៧", "២០២៧-២០២៨"] };
+      : { currentAcademicYear: DEFAULT_ACADEMIC_YEAR, academicYears: [...ACADEMIC_YEARS_LIST] };
   }
-  db.schoolInfo.currentAcademicYear = "២០២៦-២០២៧";
-  db.schoolInfo.academicYears = ["២០២៦-២០២៧", "២០២៧-២០២៨"];
+  db.schoolInfo.currentAcademicYear = DEFAULT_ACADEMIC_YEAR;
+  db.schoolInfo.academicYears = [...ACADEMIC_YEARS_LIST];
 
   const toOrderedArray = (raw) => {
     if (!raw) return [];
@@ -214,16 +567,7 @@ function normalizeSchoolDatabase(db) {
     return [];
   };
 
-  // 2. Ensure classes array
-  db.classes = toOrderedArray(db.classes);
-
-  // If classes array is empty, restore from initData
-  if (db.classes.length === 0 && initData && initData.classes) {
-    db.classes = JSON.parse(JSON.stringify(initData.classes));
-  }
-
-  // Normalize each class
-  db.classes.forEach(c => {
+  const normalizeSingleClassRecord = (c) => {
     c.students = toOrderedArray(c.students);
     if (!c.attendanceRecords || typeof c.attendanceRecords !== "object") {
       c.attendanceRecords = {};
@@ -261,9 +605,67 @@ function normalizeSchoolDatabase(db) {
       });
     }
     c.totalStudents = c.students.length;
-    c.femaleStudents = c.students.filter(s => s.gender === "ស្រី").length;
+    c.femaleStudents = c.students.filter(s => s && s.gender === "ស្រី").length;
     c.maleStudents = c.totalStudents - c.femaleStudents;
+    return c;
+  };
+
+  // 2. Ensure classes array (keep 2026-2027 & 2027-2028 at their exact base indices before any isolated future year classes)
+  const rawClasses = toOrderedArray(db.classes);
+  const baseClasses = [];
+  const strayIsolatedClasses = [];
+  rawClasses.forEach(c => {
+    if (!c || typeof c !== "object") return;
+    normalizeSingleClassRecord(c);
+    if (isIsolatedAcademicYearLocal(c.academicYear)) {
+      strayIsolatedClasses.push(c);
+    } else {
+      baseClasses.push(c);
+    }
   });
+
+  if (baseClasses.length === 0 && initData && initData.classes) {
+    JSON.parse(JSON.stringify(initData.classes)).forEach(c => {
+      normalizeSingleClassRecord(c);
+      baseClasses.push(c);
+    });
+  }
+
+  // Normalize isolated future academicYears (2028-2029..2033-2034) stored under academicYearData
+  if (db.academicYearData && typeof db.academicYearData === "object") {
+    Object.keys(db.academicYearData).forEach(yKey => {
+      const node = db.academicYearData[yKey];
+      if (!node || typeof node !== "object") {
+        db.academicYearData[yKey] = { classes: [] };
+        return;
+      }
+      node.classes = toOrderedArray(node.classes).map(c => normalizeSingleClassRecord(c));
+    });
+  }
+  strayIsolatedClasses.forEach(cls => {
+    const yKey = getAcademicYearStorageKey(cls.academicYear);
+    if (!yKey) return;
+    db.academicYearData = db.academicYearData || {};
+    db.academicYearData[yKey] = db.academicYearData[yKey] || { classes: [] };
+    const yrArr = db.academicYearData[yKey].classes;
+    const existIdx = yrArr.findIndex(x => x && cls.id && x.id === cls.id);
+    if (existIdx >= 0) yrArr[existIdx] = cls;
+    else yrArr.push(cls);
+  });
+
+  db.classes = [...baseClasses];
+  if (db.academicYearData && typeof db.academicYearData === "object") {
+    Object.keys(db.academicYearData).sort().forEach(yKey => {
+      const yrClasses = (db.academicYearData[yKey] && Array.isArray(db.academicYearData[yKey].classes))
+        ? db.academicYearData[yKey].classes
+        : [];
+      yrClasses.forEach(c => {
+        if (c && !db.classes.some(existing => existing && existing.id === c.id)) {
+          db.classes.push(c);
+        }
+      });
+    });
+  }
 
   // Ensure 2026-2027 classes exist
   const y2026Classes = db.classes.filter(c => c.academicYear === "២០២៦-២០២៧");
@@ -475,13 +877,21 @@ function loadDatabase() {
     localStorage.setItem("banloung_school_db", JSON.stringify(state.db));
   } catch (e) {}
 
-  // Restore saved academic year if valid
+  // Restore saved academic year ONLY if unlocked in current session (future years require password per session)
   try {
     const savedYear = localStorage.getItem("banloung_active_year");
-    if (savedYear && state.db.schoolInfo && state.db.schoolInfo.academicYears && state.db.schoolInfo.academicYears.includes(savedYear)) {
+    if (savedYear && ACADEMIC_YEARS_LIST.includes(savedYear) && isAcademicYearUnlocked(savedYear)) {
       state.activeYear = savedYear;
+      if (isIsolatedAcademicYearLocal(state.activeYear)) {
+        ensureClassesForAcademicYear(state.db, state.activeYear);
+      }
+    } else {
+      state.activeYear = DEFAULT_ACADEMIC_YEAR;
+      localStorage.setItem("banloung_active_year", DEFAULT_ACADEMIC_YEAR);
     }
-  } catch (e) {}
+  } catch (e) {
+    state.activeYear = DEFAULT_ACADEMIC_YEAR;
+  }
 
   // Set default active class
   const currentClasses = getClassesForYear(state.activeYear);
@@ -938,22 +1348,28 @@ function setupNavigation() {
     });
   });
 
+  renderAllAcademicYearSelectors();
   const yearSelect = document.getElementById("yearSelector");
-  if (yearSelect) {
-    const years = (state.db && state.db.schoolInfo && state.db.schoolInfo.academicYears) || ["២០២៦-២០២៧", "២០២៧-២០២៨"];
-    yearSelect.innerHTML = years.map(y => `<option value="${y}" ${y === state.activeYear ? 'selected' : ''}>${y}</option>`).join("");
-    yearSelect.value = state.activeYear;
+  if (yearSelect && !yearSelect._academicYearBound) {
+    yearSelect._academicYearBound = true;
     yearSelect.addEventListener("change", e => {
-      state.activeYear = e.target.value;
-      try { localStorage.setItem("banloung_active_year", state.activeYear); } catch (e) {}
-      const classes = getClassesForYear(state.activeYear);
-      if (classes.length > 0) {
-        state.activeClassId = classes[0].id;
-        try { localStorage.setItem("banloung_active_class_id", state.activeClassId); } catch (e) {}
-      } else {
-        state.activeClassId = null;
+      requestAcademicYearChange(e.target.value, yearSelect);
+    });
+  }
+
+  // Escape key & backdrop click handling for Academic Year Unlock modal
+  const yearUnlockModal = document.getElementById("academicYearUnlockModal");
+  if (yearUnlockModal && !yearUnlockModal._backdropBound) {
+    yearUnlockModal._backdropBound = true;
+    yearUnlockModal.addEventListener("click", e => {
+      if (e.target === yearUnlockModal) {
+        cancelAcademicYearUnlock(true);
       }
-      renderApp();
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && yearUnlockModal.style.display === "flex") {
+        cancelAcademicYearUnlock(true);
+      }
     });
   }
 
@@ -5997,7 +6413,7 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
   });
 
   // Extract year for signature
-  const startYear = parseInt(academicYear.split("-")[0].replace(/[^\d]/g, ""), 10) || 2026;
+  const startYear = parseAcademicStartYear(academicYear, 2026);
   const cleanGrade = getCleanGradeDisplay(currentClass.grade);
 
   const scoreLunar = (currentClass.scoreDates && currentClass.scoreDates[monthKey] && currentClass.scoreDates[monthKey].lunar)
@@ -10516,7 +10932,7 @@ function renderYearlyAttendance() {
 
   const students = getSortedStudentsCopy(currentClass.students);
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
-  const startYear = parseInt(academicYear.split("-")[0].replace(/[^\d]/g, ""), 10) || 2026;
+  const startYear = parseAcademicStartYear(academicYear, 2026);
 
   // 11 Academic Months in Cambodia starting from November (ខែ វិច្ឆិកា) to September (ខែ កញ្ញា)
   const monthsList = [
@@ -10878,7 +11294,7 @@ function exportYearlyAttendanceExcel() {
 
   const students = getSortedStudentsCopy(currentClass.students);
   const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
-  const startYear = parseInt(academicYear.split("-")[0].replace(/[^\d]/g, ""), 10) || 2026;
+  const startYear = parseAcademicStartYear(academicYear, 2026);
 
   const monthsList = [
     { num: 11, name: "វិច្ឆិកា", yearOffset: 0 },
@@ -13437,7 +13853,7 @@ function renderSemesterExtract() {
   const semSelect = document.getElementById("semExtractSemesterSelect");
   if (semSelect) semSelect.value = sem;
 
-  const academicYear = currentClass.academicYear || state.activeYear || "២០២៥-២០២៦";
+  const academicYear = currentClass.academicYear || state.activeYear || DEFAULT_ACADEMIC_YEAR;
   const schoolName = (state.db && state.db.schoolInfo && state.db.schoolInfo.name) ? state.db.schoolInfo.name : "សាលាបឋមសិក្សា បាន្លួង";
   const teacherName = getHomeroomTeacherName(currentClass, "ផន ច័ន្ទតារា");
 
@@ -14064,7 +14480,7 @@ function exportSemesterExtractExcel() {
 
   const sem = state.activeSemesterExtractSem || "1";
   const semKhmerText = sem === "1" ? "ឆមាសទី១" : "ឆមាសទី២";
-  const academicYear = currentClass.academicYear || state.activeYear || "២០២៥-២០២៦";
+  const academicYear = currentClass.academicYear || state.activeYear || DEFAULT_ACADEMIC_YEAR;
   const schoolName = (state.db && state.db.schoolInfo && state.db.schoolInfo.name) ? state.db.schoolInfo.name : "សាលាបឋមសិក្សា បាន្លួង";
 
   const wb = XLSX.utils.book_new();
@@ -15391,13 +15807,7 @@ function renderClasses() {
   const container = document.getElementById("tab-classes");
   if (!container) return;
 
-  const yearSelect = document.getElementById("classesYearSelect");
-  if (yearSelect && state.db && state.db.schoolInfo && state.db.schoolInfo.academicYears) {
-    yearSelect.innerHTML = state.db.schoolInfo.academicYears.map(y => 
-      `<option value="${y}" ${y === state.activeYear ? 'selected' : ''}>${y}</option>`
-    ).join("");
-    yearSelect.value = state.activeYear;
-  }
+  renderAllAcademicYearSelectors();
 
   const allYearClasses = getClassesForYear(state.activeYear) || [];
 
@@ -15670,9 +16080,7 @@ function renderClasses() {
 }
 
 function changeClassesYear(year) {
-  state.activeYear = year;
-  try { localStorage.setItem("banloung_active_year", year); } catch(e){}
-  renderClasses();
+  requestAcademicYearChange(year, document.getElementById("classesYearSelect"));
 }
 
 function filterClassesCards(query) {
@@ -16493,12 +16901,13 @@ function executeSchoolDataRestore() {
 
     // 2. Persist to Local Cache (LocalStorage) immediately (Local-First Guarantee)
     localStorage.setItem("banloung_school_db", JSON.stringify(state.db));
-    if (state.db.schoolInfo && state.db.schoolInfo.currentAcademicYear) {
+    if (state.db.schoolInfo && state.db.schoolInfo.currentAcademicYear && ACADEMIC_YEARS_LIST.includes(state.db.schoolInfo.currentAcademicYear) && isAcademicYearUnlocked(state.db.schoolInfo.currentAcademicYear)) {
       state.activeYear = state.db.schoolInfo.currentAcademicYear;
-      localStorage.setItem("banloung_active_year", state.activeYear);
-      const ySel = document.getElementById("yearSelector");
-      if (ySel) ySel.value = state.activeYear;
+    } else {
+      state.activeYear = DEFAULT_ACADEMIC_YEAR;
     }
+    localStorage.setItem("banloung_active_year", state.activeYear);
+    renderAllAcademicYearSelectors();
 
     // 3. Mark last restore metadata
     const now = new Date();

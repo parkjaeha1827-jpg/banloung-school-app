@@ -5273,7 +5273,24 @@ function getHolidayName(year, month, day) {
 
 /**
  * 4. MONTHLY ATTENDANCE REGISTER (១០០% តាមគម្រូផ្លូវការ ក្រសួងអប់រំ យុវជន និងកីឡា)
+ * Count actual study-day columns in the Monthly Attendance table (excluding Sundays, Public Holidays, and Extra Holidays "x" / Thursday off "x")
  */
+function countMonthlyStudySessions(currentClass, year, month) {
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
+  let studySessions = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const builtIn = getBuiltInOffDayInfo(year, month, d, currentClass);
+    const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
+    const isExtraHol = !builtIn.isBuiltInOff && !!getExtraHolidayName(currentClass, dateKey);
+    if (!builtIn.isBuiltInOff && !isExtraHol) {
+      studySessions++;
+    }
+  }
+  return studySessions;
+}
+window.countMonthlyStudySessions = countMonthlyStudySessions;
+
 function renderMonthlyAttendance() {
   const currentClass = getActiveClass();
   const container = document.getElementById("monthlyAttendanceWrap");
@@ -5323,32 +5340,12 @@ function renderMonthlyAttendance() {
   let totalClassExcused = 0;
   let totalClassUnexcused = 0;
 
-  // Track recorded school days in this month (exclude Sundays, Public Holidays, and Extra Holidays "x")
-  const savedDatesInMonth = [];
-  if (currentClass.attendanceRecords) {
-    Object.keys(currentClass.attendanceRecords).forEach(dKey => {
-      if (dKey.startsWith(monthPrefix)) {
-        const dParts = parseYmdDateParts(dKey);
-        if (dParts && dParts.year === year && dParts.month === month && dParts.day >= 1 && dParts.day <= daysInMonth) {
-          const builtIn = getBuiltInOffDayInfo(year, month, dParts.day, currentClass);
-          const isExtraHol = !builtIn.isBuiltInOff && !!getExtraHolidayName(currentClass, dKey);
-          if (!builtIn.isBuiltInOff && !isExtraHol) {
-            savedDatesInMonth.push(dKey);
-          }
-        }
-      }
-    });
-  }
-
-  // Calculate school days (excluding Sundays, Public Holidays, Kindergarten Thursdays, and Extra Holidays)
-  let schoolDaysInMonth = 0;
+  // Count actual study columns in this month (excluding Sundays, Public Holidays, and Extra Holidays "x" / Thursday off "x")
+  const schoolDaysInMonth = countMonthlyStudySessions(currentClass, year, month);
   for (let d = 1; d <= daysInMonth; d++) {
     const builtIn = getBuiltInOffDayInfo(year, month, d, currentClass);
     const dateKey = `${monthPrefix}-${String(d).padStart(2, '0')}`;
     const isExtraHol = !builtIn.isBuiltInOff && !!getExtraHolidayName(currentClass, dateKey);
-    if (!builtIn.isBuiltInOff && !isExtraHol) {
-      schoolDaysInMonth++;
-    }
     if (currentClass.attendanceRecords && currentClass.attendanceRecords[dateKey] && !builtIn.isBuiltInOff && !isExtraHol) {
       dailyHasRecords[d] = true;
     }
@@ -5485,7 +5482,7 @@ function renderMonthlyAttendance() {
   }
 
   const totalClassAbs = totalClassExcused + totalClassUnexcused;
-  const activeSessions = savedDatesInMonth.length > 0 ? savedDatesInMonth.length : (schoolDaysInMonth || 24);
+  const activeSessions = schoolDaysInMonth;
   const tReq = totalStudents * activeSessions;
   const tAbs = totalClassAbs;
   const tAct = Math.max(0, tReq - tAbs);
@@ -5729,10 +5726,8 @@ function exportMonthlyAttendanceExcel() {
     rows.push(row);
   });
 
-  // Summary row & school session count (exclude Sundays, Holidays, and Extra Holidays)
+  // Summary row & actual study session count (exclude Sundays, Holidays, and Extra Holidays "x")
   const sumRow = ["សរុប", "", "", "", ""];
-  let schoolDaysExcel = 0;
-  let savedDatesExcel = 0;
   for (let d = 1; d <= 31; d++) {
     if (d <= daysInMonth) {
       const builtIn = getBuiltInOffDayInfo(year, month, d, currentClass);
@@ -5743,17 +5738,13 @@ function exportMonthlyAttendanceExcel() {
       } else if (isExtraHol) {
         sumRow.push("x");
       } else {
-        schoolDaysExcel++;
-        if (currentClass.attendanceRecords && currentClass.attendanceRecords[dateKey]) {
-          savedDatesExcel++;
-        }
         sumRow.push(dailyPresent[d]);
       }
     } else {
       sumRow.push("");
     }
   }
-  const activeSessionsExcel = savedDatesExcel > 0 ? savedDatesExcel : (schoolDaysExcel || daysInMonth);
+  const activeSessionsExcel = countMonthlyStudySessions(currentClass, year, month);
   sumRow.push(totalClassExcused, totalClassUnexcused, totalClassExcused + totalClassUnexcused, "");
   rows.push(sumRow);
 

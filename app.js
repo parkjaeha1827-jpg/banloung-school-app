@@ -27,6 +27,7 @@ const state = {
   extraHolidayPickerYear: null,
   extraHolidayPickerMonth: null,
   activeScorePeriod: "ប្រចាំខែ",
+  activeScoreMonth: "មករា",
   activeTraineeStudentNum: null,
   activeTraineePrintMode: "single",
   activeSemesterExtractSem: "1"
@@ -2001,7 +2002,8 @@ function switchAdminSubTab(subTabId, ensureExpanded = true) {
     titleElem.innerText = `កិច្ចការរដ្ឋបាល — ${subTitles[subTabId] || "សម្រង់ពិន្ទុប្រចាំខែ"}`;
   }
 
-  // 9. Dispatch active subtab render
+  // 9. Dispatch active subtab render (flush any focused monthly score cell first so Ranking sees latest edit)
+  flushActiveScoreCellEdit();
   switch (subTabId) {
     case "scores":
       renderScores();
@@ -6276,76 +6278,93 @@ window.renderMonthlyRanks = renderMonthlyRanks;
 window.printMonthlyRanks = printMonthlyRanks;
 window.exportMonthlyRanksExcel = exportMonthlyRanksExcel;
 
-function changeScoreMonth(monthVal) {
-  state.activeScoreMonth = monthVal;
-  renderScores();
+function getStudentSplitNames(s) {
+  let lastName = (s && s.lastName) ? String(s.lastName) : "";
+  let firstName = (s && s.firstName) ? String(s.firstName) : "";
+  if (!lastName && !firstName && s && s.fullName) {
+    const parts = String(s.fullName).trim().split(/\s+/);
+    lastName = parts[0] || "";
+    firstName = parts.slice(1).join(" ") || "";
+  } else if (lastName && !firstName && lastName.includes(" ")) {
+    const parts = lastName.trim().split(/\s+/);
+    lastName = parts[0] || "";
+    firstName = parts.slice(1).join(" ") || "";
+  }
+  return { lastName, firstName };
+}
+
+function getDefaultSkillScoreForStudent(sk, student, isCleared) {
+  if (isCleared) return 0;
+  if (sk.group === "khmer") return student?.scores?.khmer || 7;
+  if (sk.group === "math") return student?.scores?.math || 7.5;
+  if (sk.key === "science") return student?.scores?.science || 7;
+  if (sk.key === "social") return student?.scores?.social || 7;
+  if (sk.key === "pe_home_art") return student?.scores?.art || 8;
+  if (sk.key === "pe_sport" || sk.key === "pe_health") return student?.scores?.pe || 8.5;
+  return 7;
+}
+
+function getScoreMentionFromAvg(avg, total) {
+  if (avg >= 8.5) return "A";
+  if (avg >= 8.0) return "B";
+  if (avg >= 7.0) return "C";
+  if (avg >= 6.0) return "D";
+  if (avg >= 5.0) return "E";
+  if (total > 0) return "F";
+  return "";
+}
+
+function flushActiveScoreCellEdit() {
+  try {
+    const active = document.activeElement;
+    if (active && active.classList && active.classList.contains("score-td-val")) {
+      active.blur();
+    }
+  } catch (e) {}
+}
+
+function syncScoreAndRankMonthUI(monthVal) {
+  const resolved = monthVal || state.activeScoreMonth || "មករា";
+  state.activeScoreMonth = resolved;
+  const scoreMonthSelect = document.getElementById("scoreMonthSelect");
+  if (scoreMonthSelect) scoreMonthSelect.value = resolved;
   const rankMonthSelect = document.getElementById("rankMonthSelect");
-  if (rankMonthSelect) rankMonthSelect.value = monthVal;
+  if (rankMonthSelect) rankMonthSelect.value = resolved;
+  return resolved;
 }
 
-function renderScores() {
-  const currentClass = getActiveClass();
-  const container = document.getElementById("scoresContentWrap");
-  if (!container) return;
-
-  if (!currentClass) {
-    container.innerHTML = `<p style="text-align:center; padding: 40px; font-family: var(--font-battambang); color: #64748b;">សូមជ្រើសរើសថ្នាក់រៀន</p>`;
-    return;
-  }
-
-  // Sync Month select if present
-  const monthSelect = document.getElementById("scoreMonthSelect");
-  if (monthSelect && state.activeScoreMonth) {
-    monthSelect.value = state.activeScoreMonth;
-  } else if (!state.activeScoreMonth) {
-    state.activeScoreMonth = "មករា";
-    if (monthSelect) monthSelect.value = "មករា";
-  }
-
-  // Mode check: if user chose other period like semester or annual summary
-  if (state.activeScorePeriod && state.activeScorePeriod !== "ប្រចាំខែ") {
-    renderSummaryScoresView(currentClass, container);
-    return;
-  }
-
-  // 100% Exact Official MoEYS Monthly Score Sheet (តារាងស្រង់ពិន្ទុប្រចាំខែ)
-  renderOfficialMonthlyScoreSheet(currentClass, container);
-}
-
-function renderOfficialMonthlyScoreSheet(currentClass, container) {
-  const students = getSortedStudentsCopy(currentClass.students);
-  const monthKey = state.activeScoreMonth || "មករា";
-  const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
+/**
+ * Single Source of Truth: Monthly Score & Monthly Ranking Calculation
+ * គណនាពិន្ទុសរុប មធ្យមភាគ (ពិន្ទុសរុប / 12) ចំណាត់ថ្នាក់ និងនិទ្ទេសរួមសម្រាប់ផ្ទាំងទាំងពីរ
+ */
+function computeMonthlyClassResults(currentClass, monthKey, options = {}) {
+  const initializeMissing = options.initializeMissing !== false;
+  const resolvedMonth = monthKey || state.activeScoreMonth || "មករា";
+  const students = getSortedStudentsCopy(currentClass && currentClass.students ? currentClass.students : []);
   const totalStudents = students.length;
-  const femaleCount = students.filter(s => s.gender === "ស្រី").length;
+  const femaleCount = students.filter(s => s && s.gender === "ស្រី").length;
   const maleCount = totalStudents - femaleCount;
 
-  // Initialize monthly scores data store for this class and month
-  currentClass.monthlyScores = currentClass.monthlyScores || {};
-  currentClass.monthlyScores[monthKey] = currentClass.monthlyScores[monthKey] || {};
-  const isCleared = currentClass.clearedScores && currentClass.clearedScores[monthKey];
+  if (!currentClass.monthlyScores || typeof currentClass.monthlyScores !== "object") {
+    currentClass.monthlyScores = {};
+  }
+  if (!currentClass.monthlyScores[resolvedMonth] || typeof currentClass.monthlyScores[resolvedMonth] !== "object") {
+    currentClass.monthlyScores[resolvedMonth] = {};
+  }
+  const monthStore = currentClass.monthlyScores[resolvedMonth];
+  const isCleared = Boolean(currentClass.clearedScores && currentClass.clearedScores[resolvedMonth]);
 
-  // Pre-calculate total and average for ranking
   const studentComputed = [];
   students.forEach((s, seqIdx) => {
-    let rec = currentClass.monthlyScores[monthKey][s.num];
+    let rec = monthStore[s.num];
     if (!rec) {
       rec = {};
       SCORE_SKILLS.forEach(sk => {
-        if (isCleared) {
-          rec[sk.key] = 0;
-        } else {
-          // Pre-populate with realistic compliant values based on student scores
-          if (sk.group === "khmer") rec[sk.key] = s.scores?.khmer || 7;
-          else if (sk.group === "math") rec[sk.key] = s.scores?.math || 7.5;
-          else if (sk.key === "science") rec[sk.key] = s.scores?.science || 7;
-          else if (sk.key === "social") rec[sk.key] = s.scores?.social || 7;
-          else if (sk.key === "pe_home_art") rec[sk.key] = s.scores?.art || 8;
-          else if (sk.key === "pe_sport" || sk.key === "pe_health") rec[sk.key] = s.scores?.pe || 8.5;
-          else rec[sk.key] = 7;
-        }
+        rec[sk.key] = getDefaultSkillScoreForStudent(sk, s, isCleared);
       });
-      currentClass.monthlyScores[monthKey][s.num] = rec;
+      if (initializeMissing) {
+        monthStore[s.num] = rec;
+      }
     }
 
     let total = 0;
@@ -6355,37 +6374,38 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
     });
     total = Math.round(total * 10) / 10;
     const avg = total > 0 ? Math.round((total / 12) * 100) / 100 : 0;
-
-    let mention = "";
-    if (avg >= 8.5) mention = "A";
-    else if (avg >= 8.0) mention = "B";
-    else if (avg >= 7.0) mention = "C";
-    else if (avg >= 6.0) mention = "D";
-    else if (avg >= 5.0) mention = "E";
-    else if (total > 0) mention = "F";
+    const avgText = avg.toFixed(2);
+    const mention = getScoreMentionFromAvg(avg, total);
 
     studentComputed.push({
       displayNum: seqIdx + 1,
       student: s,
-      rec: rec,
-      total: total,
-      avg: avg,
-      mention: mention,
-      rank: 1
+      rec,
+      total,
+      avg,
+      avgText,
+      mention,
+      rank: "-"
     });
   });
 
-  // Assign ranks based on avg descending
-  const sorted = [...studentComputed].sort((a, b) => b.avg - a.avg);
+  // Sort scored students before 0/unscored students, then by avg descending and total descending
+  const sortedByAvg = [...studentComputed].sort((a, b) => {
+    if (a.total > 0 && b.total <= 0) return -1;
+    if (a.total <= 0 && b.total > 0) return 1;
+    if (b.avg !== a.avg) return b.avg - a.avg;
+    if (b.total !== a.total) return b.total - a.total;
+    return a.displayNum - b.displayNum;
+  });
+
   let curRank = 1;
-  sorted.forEach((item, idx) => {
-    if (idx > 0 && item.avg < sorted[idx - 1].avg) {
+  sortedByAvg.forEach((item, idx) => {
+    if (idx > 0 && item.avg < sortedByAvg[idx - 1].avg) {
       curRank = idx + 1;
     }
     item.rank = item.total > 0 ? curRank : "-";
   });
 
-  // Statistics for A, B, C, D, E, F
   const stats = {
     A: { total: 0, female: 0, pct: "0.00" },
     B: { total: 0, female: 0, pct: "0.00" },
@@ -6398,7 +6418,7 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
   studentComputed.forEach(item => {
     if (item.mention && stats[item.mention]) {
       stats[item.mention].total++;
-      if (item.student.gender === "ស្រី") {
+      if (item.student && item.student.gender === "ស្រី") {
         stats[item.mention].female++;
       }
     }
@@ -6411,6 +6431,60 @@ function renderOfficialMonthlyScoreSheet(currentClass, container) {
       stats[k].pct = "0.00";
     }
   });
+
+  return {
+    monthKey: resolvedMonth,
+    students,
+    totalStudents,
+    femaleCount,
+    maleCount,
+    studentComputed,
+    sortedByAvg,
+    stats
+  };
+}
+window.computeMonthlyClassResults = computeMonthlyClassResults;
+
+function changeScoreMonth(monthVal) {
+  flushActiveScoreCellEdit();
+  syncScoreAndRankMonthUI(monthVal);
+  renderScores();
+}
+
+function renderScores() {
+  const currentClass = getActiveClass();
+  const container = document.getElementById("scoresContentWrap");
+  if (!container) return;
+
+  if (!currentClass) {
+    container.innerHTML = `<p style="text-align:center; padding: 40px; font-family: var(--font-battambang); color: #64748b;">សូមជ្រើសរើសថ្នាក់រៀន</p>`;
+    return;
+  }
+
+  // Sync Month select across both Monthly Score & Monthly Ranking
+  syncScoreAndRankMonthUI(state.activeScoreMonth || "មករា");
+
+  // Mode check: if user chose other period like semester or annual summary
+  if (state.activeScorePeriod && state.activeScorePeriod !== "ប្រចាំខែ") {
+    renderSummaryScoresView(currentClass, container);
+    return;
+  }
+
+  // 100% Exact Official MoEYS Monthly Score Sheet (តារាងស្រង់ពិន្ទុប្រចាំខែ)
+  renderOfficialMonthlyScoreSheet(currentClass, container);
+}
+window.renderMonthlyScores = renderScores;
+
+function renderOfficialMonthlyScoreSheet(currentClass, container) {
+  const academicYear = currentClass.academicYear || state.activeYear || DEFAULT_ACADEMIC_YEAR;
+  const {
+    monthKey,
+    totalStudents,
+    femaleCount,
+    maleCount,
+    studentComputed,
+    stats
+  } = computeMonthlyClassResults(currentClass, state.activeScoreMonth || "មករា", { initializeMissing: true });
 
   // Extract year for signature
   const startYear = parseAcademicStartYear(academicYear, 2026);
@@ -7401,34 +7475,8 @@ function exportMonthlyScoresExcel() {
   wsData.push(headerRow1);
   wsData.push(headerRow2);
 
-  // Compute and fill student rows
-  const computed = [];
-  students.forEach(s => {
-    const rec = currentClass.monthlyScores?.[monthKey]?.[s.num] || {};
-    let total = 0;
-    SCORE_SKILLS.forEach(sk => {
-      const v = parseFloat(rec[sk.key]);
-      total += isNaN(v) ? 0 : v;
-    });
-    total = Math.round(total * 10) / 10;
-    const avg = total > 0 ? Math.round((total / 12) * 100) / 100 : 0;
-    let mention = "";
-    if (avg >= 8.5) mention = "A";
-    else if (avg >= 8.0) mention = "B";
-    else if (avg >= 7.0) mention = "C";
-    else if (avg >= 6.0) mention = "D";
-    else if (avg >= 5.0) mention = "E";
-    else if (total > 0) mention = "F";
-
-    computed.push({ student: s, rec: rec, total: total, avg: avg, mention: mention, rank: 1 });
-  });
-
-  const sorted = [...computed].sort((a, b) => b.avg - a.avg);
-  let curRank = 1;
-  sorted.forEach((item, idx) => {
-    if (idx > 0 && item.avg < sorted[idx - 1].avg) curRank = idx + 1;
-    item.rank = item.total > 0 ? curRank : "-";
-  });
+  // Compute and fill student rows via unified Single Source of Truth helper
+  const { studentComputed: computed } = computeMonthlyClassResults(currentClass, monthKey, { initializeMissing: false });
 
   computed.forEach((item, idx) => {
     const s = item.student;
@@ -7444,15 +7492,16 @@ function exportMonthlyScoresExcel() {
       row.push(item.rec[sk.key] !== undefined ? item.rec[sk.key] : 0);
     });
     row.push(item.total);
-    row.push(item.avg.toFixed(2));
+    row.push(item.avgText);
     row.push(item.rank);
     row.push(item.mention || "-");
     wsData.push(row);
   });
 
+  const exportStartYear = parseAcademicStartYear(academicYear, 2026);
   const exportSolar = (currentClass.scoreDates && currentClass.scoreDates[monthKey] && currentClass.scoreDates[monthKey].solar)
     || currentClass.solarDateScore
-    || `ធ្វើនៅ បាន្លួង ថ្ងៃទី ១៩ ខែ ${monthKey} ឆ្នាំ ${academicYear.split("-")[0]}`;
+    || `ធ្វើនៅ បាន្លួង ថ្ងៃទី ១៩ ខែ ${monthKey} ឆ្នាំ ${exportStartYear}`;
   wsData.push([""]);
   wsData.push(["បានឃើញ និង ឯកភាព", "", "", "", "", "", "", "", "", exportSolar]);
   wsData.push(["នាយកសាលា", "", "", "", "", "", "", "", "", `គ្រូប្រចាំថ្នាក់៖ ${getHomeroomTeacherName(currentClass, "")}`]);
@@ -7468,32 +7517,31 @@ function exportMonthlyScoresExcel() {
    ========================================================================== */
 
 function changeRankMonth(monthVal) {
-  state.activeScoreMonth = monthVal;
+  flushActiveScoreCellEdit();
+  syncScoreAndRankMonthUI(monthVal);
   renderMonthlyRanks();
-  const scoreMonthSelect = document.getElementById("scoreMonthSelect");
-  if (scoreMonthSelect) scoreMonthSelect.value = monthVal;
 }
 
 function printMonthlyRanks() {
+  flushActiveScoreCellEdit();
   prepareAdminPrint("monthly_ranks");
   window.print();
 }
 
 function renderMonthlyRanks() {
+  flushActiveScoreCellEdit();
   let currentClass = getActiveClass();
   const container = document.getElementById("monthlyRanksContentWrap");
   if (!container) return;
 
-  // Fallback to active class with students if current is empty or missing
-  if (!currentClass || !currentClass.students || currentClass.students.length === 0) {
+  // Fallback only if no active class exists for current year (keeps class selection strictly synced with Monthly Score)
+  if (!currentClass) {
     const candidate = (state.db && state.db.classes ? state.db.classes : []).find(
-      c => c.academicYear === (state.activeYear || "២០២៦-២០២៧") && c.students && c.students.length > 0
+      c => c.academicYear === (state.activeYear || DEFAULT_ACADEMIC_YEAR) && c.students && c.students.length > 0
     );
     if (candidate) {
       currentClass = candidate;
       state.activeClassId = candidate.id;
-      const rankClassSelect = document.getElementById("rankClassSelect");
-      if (rankClassSelect) rankClassSelect.value = candidate.id;
     }
   }
 
@@ -7502,116 +7550,21 @@ function renderMonthlyRanks() {
     return;
   }
 
-  const monthKey = state.activeScoreMonth || "មីនា";
-  const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
-  const students = currentClass.students || [];
-  const totalStudents = students.length;
-  const femaleCount = students.filter(s => s.gender === "ស្រី").length;
+  const academicYear = currentClass.academicYear || state.activeYear || DEFAULT_ACADEMIC_YEAR;
+  const activeMonth = syncScoreAndRankMonthUI(state.activeScoreMonth || "មករា");
+  const {
+    monthKey,
+    totalStudents,
+    femaleCount,
+    studentComputed,
+    sortedByAvg,
+    stats
+  } = computeMonthlyClassResults(currentClass, activeMonth, { initializeMissing: true });
 
-  // Sync Month and Class selectors if present
-  const rankMonthSelect = document.getElementById("rankMonthSelect");
-  if (rankMonthSelect && state.activeScoreMonth) {
-    rankMonthSelect.value = state.activeScoreMonth;
+  const rankSortSelect = document.getElementById("rankSortSelect");
+  if (rankSortSelect && state.rankSortMode) {
+    rankSortSelect.value = state.rankSortMode;
   }
-  const rankClassSelect = document.getElementById("rankClassSelect");
-  if (rankClassSelect && currentClass.id) {
-    rankClassSelect.value = currentClass.id;
-  }
-
-  // Ensure monthlyScores data exists
-  currentClass.monthlyScores = currentClass.monthlyScores || {};
-  currentClass.monthlyScores[monthKey] = currentClass.monthlyScores[monthKey] || {};
-  const isCleared = currentClass.clearedScores && currentClass.clearedScores[monthKey];
-
-  // Pre-calculate total, average and mention for ranking
-  const studentComputed = [];
-  students.forEach((s) => {
-    let rec = currentClass.monthlyScores[monthKey][s.num];
-    if (!rec) {
-      rec = {};
-      SCORE_SKILLS.forEach(sk => {
-        if (isCleared) {
-          rec[sk.key] = 0;
-        } else {
-          if (sk.group === "khmer") rec[sk.key] = s.scores?.khmer || 7;
-          else if (sk.group === "math") rec[sk.key] = s.scores?.math || 7.5;
-          else if (sk.key === "science") rec[sk.key] = s.scores?.science || 7;
-          else if (sk.key === "social") rec[sk.key] = s.scores?.social || 7;
-          else if (sk.key === "pe_home_art") rec[sk.key] = s.scores?.art || 8;
-          else if (sk.key === "pe_sport" || sk.key === "pe_health") rec[sk.key] = s.scores?.pe || 8.5;
-          else rec[sk.key] = 7;
-        }
-      });
-      currentClass.monthlyScores[monthKey][s.num] = rec;
-    }
-
-    let total = 0;
-    SCORE_SKILLS.forEach(sk => {
-      const v = parseFloat(rec[sk.key]);
-      total += isNaN(v) ? 0 : v;
-    });
-    total = Math.round(total * 10) / 10;
-    const avg = total > 0 ? Math.round((total / 16) * 100) / 100 : 0;
-
-    let mention = "";
-    if (avg >= 8.5) mention = "A";
-    else if (avg >= 8.0) mention = "B";
-    else if (avg >= 7.0) mention = "C";
-    else if (avg >= 6.0) mention = "D";
-    else if (avg >= 5.0) mention = "E";
-    else if (total > 0) mention = "F";
-
-    studentComputed.push({
-      student: s,
-      rec: rec,
-      total: total,
-      avg: avg,
-      mention: mention,
-      rank: "-"
-    });
-  });
-
-  // Assign ranks based on avg descending (Rank 1 down to the last student)
-  const sortedByAvg = [...studentComputed].sort((a, b) => {
-    if (a.total > 0 && b.total === 0) return -1;
-    if (a.total === 0 && b.total > 0) return 1;
-    if (b.avg !== a.avg) return b.avg - a.avg;
-    return (a.student.num || 0) - (b.student.num || 0);
-  });
-  let curRank = 1;
-  sortedByAvg.forEach((item, idx) => {
-    if (idx > 0 && item.avg < sortedByAvg[idx - 1].avg) {
-      curRank = idx + 1;
-    }
-    item.rank = item.total > 0 ? curRank : "-";
-  });
-
-  // Statistics for A, B, C, D, E, F
-  const stats = {
-    A: { total: 0, female: 0, pct: "0.00" },
-    B: { total: 0, female: 0, pct: "0.00" },
-    C: { total: 0, female: 0, pct: "0.00" },
-    D: { total: 0, female: 0, pct: "0.00" },
-    E: { total: 0, female: 0, pct: "0.00" },
-    F: { total: 0, female: 0, pct: "0.00" }
-  };
-
-  studentComputed.forEach(item => {
-    if (item.mention && stats[item.mention]) {
-      stats[item.mention].total++;
-      if (item.student.gender === "ស្រី") {
-        stats[item.mention].female++;
-      }
-    }
-  });
-
-  Object.keys(stats).forEach(k => {
-    if (totalStudents > 0 && stats[k].total > 0) {
-      stats[k].pct = ((stats[k].total / totalStudents) * 100).toFixed(2);
-    } else {
-      stats[k].pct = "0.00";
-    }
-  });
 
   // Sort list according to sortMode (rank vs roster)
   let displayList;
@@ -7647,88 +7600,45 @@ function renderMonthlyRanks() {
       const leftNum = i + 1;
       const rightNum = i + 1 + rowsPerSide;
 
-      const leftItem = displayList[i];
-      const rightItem = displayList[i + rowsPerSide];
-
-      // Left student name separated as គោត្តនាម & នាម matching Student List (បញ្ជីឈ្មោះសិស្ស)
-      let leftLName = "";
-      let leftFName = "";
-      let leftGender = "";
-      let leftScore = "";
-      let leftAvg = "";
-      let leftRank = "";
-      let leftMention = "";
-
-      if (leftItem) {
-        let ln = leftItem.student.lastName || "";
-        let fn = leftItem.student.firstName || "";
-        if (!ln && !fn && leftItem.student.fullName) {
-          const parts = leftItem.student.fullName.trim().split(/\s+/);
-          ln = parts[0] || "";
-          fn = parts.slice(1).join(" ") || "";
-        } else if (ln && !fn && ln.includes(" ")) {
-          const parts = ln.trim().split(/\s+/);
-          ln = parts[0] || "";
-          fn = parts.slice(1).join(" ") || "";
+      const formatRankSide = (item, numVal) => {
+        if (!item) {
+          return { num: "", lName: "", fName: "", gender: "", score: "", avg: "", rank: "", mention: "" };
         }
-        leftLName = escapeHtml(ln);
-        leftFName = escapeHtml(fn);
-        leftGender = escapeHtml(leftItem.student.gender || "-");
-        leftScore = leftItem.total > 0 ? leftItem.total : 0;
-        leftAvg = leftItem.total > 0 ? leftItem.avg.toFixed(2) : "0.00";
-        leftRank = leftItem.total > 0 ? leftItem.rank : "-";
-        leftMention = leftItem.total > 0 ? leftItem.mention : "-";
-      }
+        const { lastName, firstName } = getStudentSplitNames(item.student);
+        return {
+          num: numVal,
+          lName: escapeHtml(lastName),
+          fName: escapeHtml(firstName),
+          gender: escapeHtml(item.student.gender || "-"),
+          score: item.total,
+          avg: item.avgText,
+          rank: item.rank,
+          mention: item.mention || "-"
+        };
+      };
 
-      // Right student name separated as គោត្តនាម & នាម matching Student List (បញ្ជីឈ្មោះសិស្ស)
-      let rightLName = "";
-      let rightFName = "";
-      let rightGender = "";
-      let rightScore = "";
-      let rightAvg = "";
-      let rightRank = "";
-      let rightMention = "";
-
-      if (rightItem) {
-        let rln = rightItem.student.lastName || "";
-        let rfn = rightItem.student.firstName || "";
-        if (!rln && !rfn && rightItem.student.fullName) {
-          const parts = rightItem.student.fullName.trim().split(/\s+/);
-          rln = parts[0] || "";
-          rfn = parts.slice(1).join(" ") || "";
-        } else if (rln && !rfn && rln.includes(" ")) {
-          const parts = rln.trim().split(/\s+/);
-          rln = parts[0] || "";
-          rfn = parts.slice(1).join(" ") || "";
-        }
-        rightLName = escapeHtml(rln);
-        rightFName = escapeHtml(rfn);
-        rightGender = escapeHtml(rightItem.student.gender || "-");
-        rightScore = rightItem.total > 0 ? rightItem.total : 0;
-        rightAvg = rightItem.total > 0 ? rightItem.avg.toFixed(2) : "0.00";
-        rightRank = rightItem.total > 0 ? rightItem.rank : "-";
-        rightMention = rightItem.total > 0 ? rightItem.mention : "-";
-      }
+      const leftCell = formatRankSide(displayList[i], leftNum);
+      const rightCell = formatRankSide(displayList[i + rowsPerSide], rightNum);
 
       tableRowsHtml += `
         <tr style="height: ${rowHeight}px;">
-          <td class="rank-td-num">${leftNum}</td>
-          <td class="rank-td-lastname border-no-r">${leftLName}</td>
-          <td class="rank-td-firstname border-no-l">${leftFName}</td>
-          <td class="rank-td-gender">${leftGender}</td>
-          <td class="rank-td-score">${leftScore}</td>
-          <td class="rank-td-avg">${leftAvg}</td>
-          <td class="rank-td-rank">${leftRank}</td>
-          <td class="rank-td-mention">${leftMention}</td>
+          <td class="rank-td-num">${leftCell.num}</td>
+          <td class="rank-td-lastname border-no-r">${leftCell.lName}</td>
+          <td class="rank-td-firstname border-no-l">${leftCell.fName}</td>
+          <td class="rank-td-gender">${leftCell.gender}</td>
+          <td class="rank-td-score">${leftCell.score}</td>
+          <td class="rank-td-avg">${leftCell.avg}</td>
+          <td class="rank-td-rank">${leftCell.rank}</td>
+          <td class="rank-td-mention">${leftCell.mention}</td>
 
-          <td class="rank-td-num">${rightItem ? rightNum : ""}</td>
-          <td class="rank-td-lastname border-no-r">${rightItem ? rightLName : ""}</td>
-          <td class="rank-td-firstname border-no-l">${rightItem ? rightFName : ""}</td>
-          <td class="rank-td-gender">${rightGender}</td>
-          <td class="rank-td-score">${rightScore}</td>
-          <td class="rank-td-avg">${rightAvg}</td>
-          <td class="rank-td-rank">${rightRank}</td>
-          <td class="rank-td-mention">${rightMention}</td>
+          <td class="rank-td-num">${rightCell.num}</td>
+          <td class="rank-td-lastname border-no-r">${rightCell.lName}</td>
+          <td class="rank-td-firstname border-no-l">${rightCell.fName}</td>
+          <td class="rank-td-gender">${rightCell.gender}</td>
+          <td class="rank-td-score">${rightCell.score}</td>
+          <td class="rank-td-avg">${rightCell.avg}</td>
+          <td class="rank-td-rank">${rightCell.rank}</td>
+          <td class="rank-td-mention">${rightCell.mention}</td>
         </tr>
       `;
     }
@@ -7742,7 +7652,7 @@ function renderMonthlyRanks() {
     || "ថ្ងៃ សៅរ៍ ២ រោច ខែ ផល្គុន ឆ្នាំឆ្លូវ ត្រីស័ក ព.ស ២៥៦៨";
   const savedSolar = (currentClass.rankDates && currentClass.rankDates[monthKey] && currentClass.rankDates[monthKey].solar)
     || currentClass.solarDateRank
-    || `ធ្វើនៅ បាន្លួង ថ្ងៃទី ១៩ ខែ ${monthKey} ឆ្នាំ 2026`;
+    || `ធ្វើនៅ បាន្លួង ថ្ងៃទី ១៩ ខែ ${monthKey} ឆ្នាំ ${parseAcademicStartYear(academicYear, 2026)}`;
 
   let html = `
     <div class="monthly-rank-a4-page" id="printableMonthlyRanks">
@@ -7932,14 +7842,19 @@ function renderMonthlyRanks() {
 function exportMonthlyRanksExcel() {
   const currentClass = getActiveClass();
   if (!currentClass) return;
-  const monthKey = state.activeScoreMonth || "មីនា";
-  const students = currentClass.students || [];
-  const academicYear = currentClass.academicYear || state.activeYear || "២០២៦-២០២៧";
+  const monthKey = syncScoreAndRankMonthUI(state.activeScoreMonth || "មករា");
+  const academicYear = currentClass.academicYear || state.activeYear || DEFAULT_ACADEMIC_YEAR;
 
   if (typeof XLSX === "undefined") {
     alert("សូមរង់ចាំបណ្ណាល័យ XLSX ដំណើរការពេញលេញ");
     return;
   }
+
+  const {
+    students,
+    studentComputed,
+    sortedByAvg
+  } = computeMonthlyClassResults(currentClass, monthKey, { initializeMissing: false });
 
   const wb = XLSX.utils.book_new();
   const wsData = [];
@@ -7958,45 +7873,7 @@ function exportMonthlyRanksExcel() {
   ];
   wsData.push(headerRow);
 
-  // Pre-calculate
-  const studentComputed = [];
-  currentClass.monthlyScores = currentClass.monthlyScores || {};
-  currentClass.monthlyScores[monthKey] = currentClass.monthlyScores[monthKey] || {};
-
-  students.forEach((s) => {
-    let rec = currentClass.monthlyScores[monthKey][s.num] || {};
-    let total = 0;
-    SCORE_SKILLS.forEach(sk => {
-      const v = parseFloat(rec[sk.key]);
-      total += isNaN(v) ? 0 : v;
-    });
-    total = Math.round(total * 10) / 10;
-    const avg = total > 0 ? Math.round((total / 16) * 100) / 100 : 0;
-    let mention = "";
-    if (avg >= 8.5) mention = "A";
-    else if (avg >= 8.0) mention = "B";
-    else if (avg >= 7.0) mention = "C";
-    else if (avg >= 6.0) mention = "D";
-    else if (avg >= 5.0) mention = "E";
-    else if (total > 0) mention = "F";
-    studentComputed.push({ student: s, total, avg, rank: 1, mention });
-  });
-
-  const sortedByAvg = [...studentComputed].sort((a, b) => {
-    if (a.total > 0 && b.total === 0) return -1;
-    if (a.total === 0 && b.total > 0) return 1;
-    if (b.avg !== a.avg) return b.avg - a.avg;
-    return (a.student.num || 0) - (b.student.num || 0);
-  });
-  let curRank = 1;
-  sortedByAvg.forEach((item, idx) => {
-    if (idx > 0 && item.avg < sortedByAvg[idx - 1].avg) {
-      curRank = idx + 1;
-    }
-    item.rank = item.total > 0 ? curRank : "-";
-  });
-
-  let displayList = state.rankSortMode === "roster" ? [...studentComputed] : sortedByAvg;
+  const displayList = state.rankSortMode === "roster" ? [...studentComputed] : sortedByAvg;
 
   const rowsPerSide = students.length > 0 ? Math.ceil(students.length / 2) : 0;
   for (let i = 0; i < rowsPerSide; i++) {
@@ -8032,18 +7909,18 @@ function exportMonthlyRanksExcel() {
       lLast,
       lFirst,
       leftItem ? (leftItem.student.gender || "-") : "",
-      leftItem && leftItem.total > 0 ? leftItem.total : (leftItem ? 0 : ""),
-      leftItem && leftItem.total > 0 ? leftItem.avg.toFixed(2) : (leftItem ? "0.00" : ""),
-      leftItem && leftItem.total > 0 ? leftItem.rank : (leftItem ? "-" : ""),
-      leftItem && leftItem.total > 0 ? leftItem.mention : (leftItem ? "-" : ""),
+      leftItem ? leftItem.total : "",
+      leftItem ? leftItem.avgText : "",
+      leftItem ? leftItem.rank : "",
+      leftItem ? (leftItem.mention || "-") : "",
       rightItem ? rightNum : "",
       rLast,
       rFirst,
       rightItem ? (rightItem.student.gender || "-") : "",
-      rightItem && rightItem.total > 0 ? rightItem.total : (rightItem ? 0 : ""),
-      rightItem && rightItem.total > 0 ? rightItem.avg.toFixed(2) : (rightItem ? "0.00" : ""),
-      rightItem && rightItem.total > 0 ? rightItem.rank : (rightItem ? "-" : ""),
-      rightItem && rightItem.total > 0 ? rightItem.mention : (rightItem ? "-" : "")
+      rightItem ? rightItem.total : "",
+      rightItem ? rightItem.avgText : "",
+      rightItem ? rightItem.rank : "",
+      rightItem ? (rightItem.mention || "-") : ""
     ]);
   }
 
